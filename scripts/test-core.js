@@ -169,6 +169,13 @@ permissions: [1, 2]
             candidates.map(c => c.pattern),
             ['$.orders[*].status', '$.orders[2].status', '$..status']
         );
+
+        // Top-level array containing an array property preserves trailing [*] on recursive path
+        const arrCandidates = buildCandidatePaths([0, 'responsibilty', 1]);
+        assert.deepStrictEqual(
+            arrCandidates.map(c => c.pattern),
+            ['$[*].responsibilty[*]', '$[0].responsibilty[1]', '$..responsibilty[*]']
+        );
     });
 
     // --- 4. EnumRegistry & Scope Precedence ---

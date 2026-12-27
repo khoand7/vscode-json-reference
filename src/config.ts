@@ -215,10 +215,15 @@ export function toRelativeFilePath(fsPath: string): string {
 }
 
 /**
- * Resolves a TextDocument (including left/right panes of VS Code Diff Editors)
- * to a workspace-relative path for `fileMatch` glob evaluation.
+ * Resolves a TextDocument (including left/right panes of VS Code Diff Editors
+ * and unsaved `untitled:` buffers) to a workspace-relative path for `fileMatch` glob evaluation.
  */
 export function toDocumentRelativePath(doc: vscode.TextDocument): string {
+    if (doc.uri.scheme === 'untitled') {
+        const base = normalizeRelativePath(doc.fileName || 'untitled');
+        const ext = doc.languageId === 'yaml' ? '.yaml' : doc.languageId === 'jsonc' ? '.jsonc' : '.json';
+        return base.includes('.') ? base : `${base}${ext}`;
+    }
     const fsPath = extractDocumentFsPath(doc);
     if (fsPath) {
         return toRelativeFilePath(fsPath);

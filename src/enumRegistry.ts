@@ -256,7 +256,11 @@ export function parseConfigLayer(layer: ConfigLayerInput): ParseConfigLayerResul
                 if (!rawPath || !enumName) {
                     continue;
                 }
-                const compiledPath = compilePathPattern(rawPath);
+                let effectiveRawPath = rawPath;
+                if (lookupBy === 'index' && !rawPath.endsWith(']')) {
+                    effectiveRawPath = `${rawPath}[*]`;
+                }
+                const compiledPath = compilePathPattern(effectiveRawPath);
                 if (!compiledPath) {
                     warnings.push(`Invalid path pattern "${rawPath}" in ${layer.filePath}.`);
                     continue;

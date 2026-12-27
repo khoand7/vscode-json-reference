@@ -124,16 +124,23 @@ export function formatWildcardPath(path: PathSegment[]): string {
     return '$' + path.map(s => formatSegment(s, true)).join('');
 }
 
-/** Formats a recursive descendant path using the last string key, e.g. `$..status`. */
+/**
+ * Formats a recursive descendant path using the last string key, e.g. `$..status`.
+ * When the path ends in array index segment(s) (e.g. `['orders', 0, 'responsibilty', 2]`),
+ * preserves the trailing `[*]` wildcard(s) so `$..responsibilty[*]` matches the elements.
+ */
 export function formatRecursivePath(path: PathSegment[]): string | undefined {
     for (let i = path.length - 1; i >= 0; i--) {
         const seg = path[i];
         if (typeof seg === 'string') {
-            if (SIMPLE_KEY_RE.test(seg)) {
-                return `$..${seg}`;
-            }
-            const escaped = seg.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-            return `$..["${escaped}"]`;
+            const keyPart = SIMPLE_KEY_RE.test(seg)
+                ? `$..${seg}`
+                : `$..["${seg.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+            const trailingArrays = path
+                .slice(i + 1)
+                .map(() => '[*]')
+                .join('');
+            return keyPart + trailingArrays;
         }
     }
     return undefined;
