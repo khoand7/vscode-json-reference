@@ -103,6 +103,8 @@ For arrays where each **0-based position** represents a named flag or parameter 
 
 Each element is annotated with `// {meaning}: {value}` by default (customizable via `jsonReference.inline.indexItemFormat`).
 
+> **Tip (from the UI):** Place your cursor on any element inside an array (e.g. `true` in `"operation": [true, false, true, false]`), right-click → **JSON Reference: Bind Current Path to Enum…**, choose **By index (`by: "index"`)**, and enter comma-separated names (`Clamp, UnClamp, Blow, Move`) to generate the enum and rule automatically.
+
 ---
 
 ## Configuration Precedence

@@ -7,6 +7,8 @@
 
 import { applyEdits, modify, parse } from 'jsonc-parser';
 
+import { EnumLookupMode, RawPathTarget } from './enumRegistry';
+
 const FORMAT_OPTIONS = {
     tabSize: 2,
     insertSpaces: true,
@@ -45,8 +47,27 @@ export interface BindPathEditInput {
     pathPattern: string;
     /** Target enum name. */
     enumName: string;
+    /** Lookup mode: `'value'` (default) or `'index'` for index-based arrays. */
+    lookupBy?: EnumLookupMode;
     /** Optional initial enum entries to create when defining a brand-new enum. */
     newEnumEntries?: Record<string, string>;
+}
+
+/**
+ * Parses a comma-separated list of index names (e.g. `"Clamp, UnClamp, Blow, Move"`)
+ * into a 0-based enum map (`{ "0": "Clamp", "1": "UnClamp", ... }`).
+ * Empty slots (e.g. `"Clamp, , Blow"`) are skipped while preserving subsequent indices.
+ */
+export function parseIndexLabelsInput(raw: string): Record<string, string> {
+    const entries: Record<string, string> = {};
+    const parts = raw.split(',');
+    for (let i = 0; i < parts.length; i++) {
+        const label = parts[i].trim();
+        if (label) {
+            entries[String(i)] = label;
+        }
+    }
+    return entries;
 }
 
 function normalizeFileMatch(fm: unknown): string[] {
@@ -68,7 +89,7 @@ export function upsertBindingInConfig(input: BindPathEditInput): string {
 
     const parsed = parse(text) as {
         enums?: Record<string, Record<string, string>>;
-        mappings?: Array<{ fileMatch?: string | string[]; paths?: Record<string, string> }>;
+        mappings?: Array<{ fileMatch?: string | string[]; paths?: Record<string, RawPathTarget> }>;
     } | undefined;
 
     // 1. Create the enum block if requested and not already present.
@@ -82,6 +103,11 @@ export function upsertBindingInConfig(input: BindPathEditInput): string {
         }
     }
 
+    const pathTarget: RawPathTarget =
+        input.lookupBy === 'index'
+            ? { enum: input.enumName, by: 'index' }
+            : input.enumName;
+
     // 2. Find an existing mapping block whose `fileMatch` contains the exact same single glob.
     const mappings = Array.isArray(parsed?.mappings) ? parsed!.mappings : [];
     const targetGlob = input.fileMatch.trim();
@@ -94,7 +120,7 @@ export function upsertBindingInConfig(input: BindPathEditInput): string {
         const edits = modify(
             text,
             ['mappings', existingIndex, 'paths', input.pathPattern],
-            input.enumName,
+            pathTarget,
             { formattingOptions: FORMAT_OPTIONS }
         );
         text = applyEdits(text, edits);
@@ -102,7 +128,7 @@ export function upsertBindingInConfig(input: BindPathEditInput): string {
         const newRule = {
             fileMatch: [targetGlob],
             paths: {
-                [input.pathPattern]: input.enumName,
+                [input.pathPattern]: pathTarget,
             },
         };
         const edits = modify(text, ['mappings', mappings.length], newRule, {

@@ -22,7 +22,7 @@ const {
 const { compilePathPattern, matchPath, compileGlob } = require('../out/pathMatcher');
 const { EnumRegistry } = require('../out/enumRegistry');
 const { buildLineAnnotation, MAX_ANNOTATED_LINE_LENGTH } = require('../out/annotate');
-const { upsertBindingInConfig } = require('../out/configEditor');
+const { upsertBindingInConfig, parseIndexLabelsInput } = require('../out/configEditor');
 const { SourceCache } = require('../out/sourceCache');
 
 let passed = 0;
@@ -360,6 +360,37 @@ permissions: [1, 2]
         const hit = reg.lookupValue('data/test.json', ['orders', 0, 'status'], '1');
         assert.ok(hit);
         assert.strictEqual(hit.meaning, 'Pending');
+    });
+
+    await test('parseIndexLabelsInput & upsertBindingInConfig support index-based array bindings', () => {
+        assert.deepStrictEqual(parseIndexLabelsInput('Clamp, UnClamp, Blow, Move'), {
+            '0': 'Clamp',
+            '1': 'UnClamp',
+            '2': 'Blow',
+            '3': 'Move',
+        });
+        // Empty slot preserves subsequent 0-based indices
+        assert.deepStrictEqual(parseIndexLabelsInput('Clamp, , Blow'), {
+            '0': 'Clamp',
+            '2': 'Blow',
+        });
+
+        const updated = upsertBindingInConfig({
+            existingText: '{\n  "enums": {},\n  "mappings": []\n}\n',
+            fileMatch: '**/*.json',
+            pathPattern: '$.operation[*]',
+            enumName: 'Operation',
+            lookupBy: 'index',
+            newEnumEntries: parseIndexLabelsInput('Clamp, UnClamp, Blow, Move'),
+        });
+        const reg = new EnumRegistry([
+            { filePath: '/ws/.jsonreference', scope: 'project-root', priority: 20, text: updated },
+        ]);
+        const hit = reg.lookupValue('machine.json', ['operation', 2], 'true');
+        assert.ok(hit);
+        assert.strictEqual(hit.lookupBy, 'index');
+        assert.strictEqual(hit.meaning, 'Blow');
+        assert.strictEqual(hit.valueKey, 'true');
     });
 
     // --- 7. SourceCache ---

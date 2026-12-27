@@ -27,9 +27,13 @@ import {
     toggleInline,
     workspaceRoot,
 } from './config';
-import { DEFAULT_CONFIG_TEMPLATE, upsertBindingInConfig } from './configEditor';
+import {
+    DEFAULT_CONFIG_TEMPLATE,
+    parseIndexLabelsInput,
+    upsertBindingInConfig,
+} from './configEditor';
 import { DocumentAstCache } from './documentCache';
-import { ConfigLayerInput, EnumRegistry } from './enumRegistry';
+import { ConfigLayerInput, EnumLookupMode, EnumRegistry } from './enumRegistry';
 import { EnumHoverProvider } from './hover';
 import { InlineDecorator, makeFileMatcher } from './inline';
 import {
@@ -219,6 +223,34 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
 
+        // Step 1b: For array elements, ask whether to map by value or by 0-based index.
+        let lookupBy: EnumLookupMode = 'value';
+        const isArrayElement =
+            typeof ctx.path[ctx.path.length - 1] === 'number' || pickedPath.label.endsWith(']');
+        if (isArrayElement) {
+            const isBooleanElem = typeof ctx.node?.value === 'boolean';
+            const indexOption = {
+                label: 'By index (by: "index")',
+                description: isBooleanElem
+                    ? 'Recommended — map 0-based positions (e.g. [true, false] -> Clamp: true // UnClamp: false)'
+                    : 'Map 0-based array positions (0, 1, 2…) to names',
+                mode: 'index' as EnumLookupMode,
+            };
+            const valueOption = {
+                label: 'By value (by: "value")',
+                description: 'Map each element value to a meaning (e.g. [1, 2] -> Read // Write)',
+                mode: 'value' as EnumLookupMode,
+            };
+            const modeChoices = isBooleanElem ? [indexOption, valueOption] : [valueOption, indexOption];
+            const pickedMode = await vscode.window.showQuickPick(modeChoices, {
+                placeHolder: 'How should array elements be mapped to the enum?',
+            });
+            if (!pickedMode) {
+                return;
+            }
+            lookupBy = pickedMode.mode;
+        }
+
         // Step 2: Pick fileMatch scope.
         const relFile = toDocumentRelativePath(doc);
         const dir = path.posix.dirname(relFile);
@@ -262,7 +294,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
         if (pickedEnum.isCreateNew) {
             const nameInput = await vscode.window.showInputBox({
-                prompt: 'Enter a name for the new enum (e.g. OrderStatus)',
+                prompt:
+                    lookupBy === 'index'
+                        ? 'Enter a name for the new index-based enum (e.g. Operation)'
+                        : 'Enter a name for the new enum (e.g. OrderStatus)',
                 validateInput: v => (v.trim() ? undefined : 'Enum name cannot be empty'),
             });
             if (!nameInput) {
@@ -270,17 +305,32 @@ export function activate(context: vscode.ExtensionContext): void {
             }
             enumName = nameInput.trim();
 
-            const currentValKey = ctx.node?.valueKey ?? '1';
-            const meaningInput = await vscode.window.showInputBox({
-                prompt: `Enter meaning for "${currentValKey}" in ${enumName}`,
-                placeHolder: 'e.g. Pending',
-            });
-            if (meaningInput === undefined) {
-                return;
+            if (lookupBy === 'index') {
+                const labelsInput = await vscode.window.showInputBox({
+                    prompt: `Enter comma-separated names for ${enumName} starting at index 0`,
+                    placeHolder: 'e.g. Clamp, UnClamp, Blow, Move',
+                    validateInput: v =>
+                        Object.keys(parseIndexLabelsInput(v)).length > 0
+                            ? undefined
+                            : 'Enter at least one name (comma-separated)',
+                });
+                if (labelsInput === undefined) {
+                    return;
+                }
+                newEnumEntries = parseIndexLabelsInput(labelsInput);
+            } else {
+                const currentValKey = ctx.node?.valueKey ?? '1';
+                const meaningInput = await vscode.window.showInputBox({
+                    prompt: `Enter meaning for "${currentValKey}" in ${enumName}`,
+                    placeHolder: 'e.g. Pending',
+                });
+                if (meaningInput === undefined) {
+                    return;
+                }
+                newEnumEntries = {
+                    [currentValKey]: meaningInput.trim() || currentValKey,
+                };
             }
-            newEnumEntries = {
-                [currentValKey]: meaningInput.trim() || currentValKey,
-            };
         }
 
         // Step 4: Pick target config file.
@@ -337,6 +387,7 @@ export function activate(context: vscode.ExtensionContext): void {
             fileMatch: pickedFileMatch.label,
             pathPattern: pickedPath.label,
             enumName,
+            lookupBy,
             newEnumEntries,
         });
 
@@ -344,8 +395,9 @@ export function activate(context: vscode.ExtensionContext): void {
         await fs.promises.writeFile(pickedTarget.filePath, updatedText, 'utf8');
         await reloadConfigs(true, true);
 
+        const modeNote = lookupBy === 'index' ? ' (by index)' : '';
         vscode.window.showInformationMessage(
-            `Bound ${pickedPath.label} → ${enumName} in ${pickedTarget.label}`
+            `Bound ${pickedPath.label} → ${enumName}${modeNote} in ${pickedTarget.label}`
         );
     });
 
