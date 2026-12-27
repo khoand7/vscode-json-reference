@@ -30,6 +30,16 @@ Right-click any value (or array key) and choose **JSON Reference: Bind Current P
 
 ---
 
+## Installation
+
+Install **JSON Reference** from the VS Code Marketplace, or from the terminal:
+
+```bash
+code --install-extension khoand7.vscode-json-reference
+```
+
+---
+
 ## Quick Start
 
 1. Run **JSON Reference: Open Project Config File** (`Ctrl+Shift+P` / `Cmd+Shift+P`) to create `.jsonreference` (or `.vscode/json-reference.json`).
