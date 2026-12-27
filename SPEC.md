@@ -1,142 +1,149 @@
 # Specification: `vscode-json-reference`
 
-> **Trạng thái:** Draft v0.1 — Đang chờ review  
-> **Tham chiếu kiến trúc:** [`vscode-uuid-reference`](https://github.com/khoand7/vscode-uuid-reference)  
+> **Status:** Draft v0.2 — Updated per review feedback  
+> **Reference Architecture:** [`vscode-uuid-reference`](https://github.com/khoand7/vscode-uuid-reference)  
 > **Repository:** [`khoand7/vscode-json-reference`](https://github.com/khoand7/vscode-json-reference)
 
 ---
 
-## 1. Tổng quan & Bài toán
+## 1. Overview & Problem Statement
 
-Khi làm việc với các file JSON/JSONC (API payload, test fixtures, config hệ thống, game data, database export…), developer thường xuyên gặp các giá trị enum khó nhớ như số nguyên (`"status": 3`, `"role": 1`, `"flags": [2, 4]`) hoặc mã ngắn (`"type": "TX_02"`).
+When working with structured data files (JSON, JSONC, and YAML — such as API payloads, test fixtures, system configs, game data, or database exports), developers frequently encounter opaque enum values like numeric codes (`"status": 3`, `role: 1`, `flags: [2, 4]`) or short abbreviations (`"type": "TX_02"`).
 
-- JSON chuẩn **không cho phép comment**.
-- JSON Schema chuẩn có thể mô tả `enum`, nhưng viết schema rất rườm rà và VS Code **chỉ hiện khi hover/autocomplete**, không hiện trực tiếp inline khi đọc lướt file.
+- Standard JSON **does not allow comments**.
+- JSON Schema can document enums, but authoring schemas is verbose and VS Code **only shows enum descriptions on hover or autocomplete**, not inline while scanning a file.
 
-**`vscode-json-reference`** kế thừa triết lý tối giản, nhẹ và mượt của `vscode-uuid-reference`: cho phép người dùng định nghĩa từ điển enum (project scope hoặc global scope) và ánh xạ JSON path → enum một cách thuận tiện, từ đó hiển thị nghĩa của các giá trị enum **ngay inline** trong VS Code mà không làm thay đổi nội dung file JSON gốc.
+**`vscode-json-reference`** follows the lightweight, zero-friction philosophy of `vscode-uuid-reference`: users define simple key-value enum dictionaries (at project or global scope) and map JSON/YAML paths to those enums. The extension then renders human-readable meanings **inline** in the editor — along with hover tooltips and enum autocomplete — without modifying the underlying files.
 
 ---
 
-## 2. Phân tích thị trường hiện tại (Market Analysis)
+## 2. Market Analysis
 
-### 2.1. Hiện trạng trên VS Code Marketplace
+### 2.1. Current VS Code Marketplace Landscape
 
-| Nhóm công cụ | Đại diện tiêu biểu | Cách hoạt động | Khoảng trống (Gap) |
+| Category | Representative Extensions | How They Work | Market Gap |
 | --- | --- | --- | --- |
-| **Built-in VS Code JSON Schema** | VS Code JSON Language Features, *Nifty JSON Schema* | Dùng `enum`, `enumDescriptions`, `oneOf`/`const` trong JSON Schema | Chỉ hiện trên Hover & Autocomplete, **không có inline annotation**. Chi phí viết & bảo trì JSON Schema cao cho data/fixture/config nội bộ. |
-| **JSON External Comments** | *JSON Comments Companion*, *JSON Meta Comment*, *JSON Commenter* | Lưu comment tĩnh theo từng file/key ở file phụ (`.meta.json`…) | Comment gắn cố định vào **key** hoặc vị trí, không có khái niệm **reusable enum dictionary** tự động giải nghĩa theo **giá trị (value)**. |
-| **Visual JSON Editors** | *YAML/JSON Table Editor*, *Contract Designer JSON Editor* | Mở JSON dưới dạng bảng/form dựa trên schema | Thay đổi hoàn toàn workflow edit text; nặng khi chỉ cần đọc nhanh payload/config. |
-| **Code Inlay Hints / Lookup** | *Inline Parameters*, *vscode-uuid-reference*, *error-code-lookup* | Inlay hints cho code (TS/Go/Python) hoặc lookup theo pattern cố định (UUID/Error code) | Không hiểu ngữ cảnh **JSON path** (vì số `1` ở field `status` khác nghĩa hoàn toàn với số `1` ở field `role`). |
+| **Built-in JSON/YAML Schema** | VS Code JSON, Red Hat YAML, *Nifty JSON Schema* | Uses `enum`, `enumDescriptions`, `oneOf`/`const` in JSON Schema | Shows descriptions on hover/completion only — **no inline annotations**. Heavy to author and maintain for internal fixtures, mocks, or legacy configs. |
+| **External JSON Comments** | *JSON Comments Companion*, *JSON Meta Comment*, *JSON Commenter* | Stores static comments per file/key in companion files (e.g. `.meta.json`) | Comments are tied to **keys or positions**, not reusable **value-based enum dictionaries**. |
+| **Visual JSON/YAML Editors** | *YAML/JSON Table Editor*, *Contract Designer JSON Editor* | Opens files in a spreadsheet/form UI driven by schemas | Replaces the text-editing workflow; too heavy when developers just want to read/edit raw text quickly. |
+| **Code Inlay Hints / Fixed Lookups** | *Inline Parameters*, *vscode-uuid-reference*, *error-code-lookup* | Inlay hints for programming languages or regex-based lookups (UUIDs, error codes) | Not path-aware in structured data (`1` under `status` means something completely different from `1` under `role`). |
 
-### 2.2. Đánh giá cơ hội thị trường
-- **Vị thế:** Gần như **chưa có đối thủ trực tiếp** chuyên giải quyết bài toán *"User-defined Enum Dictionary + JSON Path Mapping → Inline Value Annotations"* trên VS Code Marketplace.
-- **Nhóm người dùng mục tiêu:**
-  1. **Backend / Fullstack / QA Engineer:** Hay đọc JSON API response, webhook payload, mock data, DB seed chứa numeric status/type codes.
-  2. **Game Developer (Unity, Unreal, Godot, Cocos…):** Quản lý nhiều file JSON config chứa `itemType`, `rarity`, `skillEffect`, `elementId`…
-  3. **Enterprise / Legacy Systems Developer:** Hệ thống dùng nhiều mã nghiệp vụ ngắn (ngân hàng, bảo hiểm, ERP, logistics).
-  4. **Người dùng hiện tại của `vscode-uuid-reference`:** Có thể cross-promote tự nhiên trong cùng hệ sinh thái `khoand7`.
-- **Quy mô thị trường:** Thị trường ngách (niche) nhưng **rộng hơn `vscode-uuid-reference`** vì enum số/chuỗi trong JSON phổ biến hơn UUID thuần túy. Yếu tố quyết định adoption là **tốc độ setup (onboarding < 30 giây)** và **demo GIF trực quan**.
+### 2.2. Market Positioning & Target Audience
+- **Positioning:** Virtually **no direct competitor** specifically solves *"User-defined Enum Dictionary + Path Mapping → Inline Value Annotations + Autocomplete for JSON/JSONC/YAML"*.
+- **Target Users:**
+  1. **Backend / Fullstack / QA Engineers:** Reading API responses, webhook payloads, test fixtures, and DB seeds with numeric status/type codes.
+  2. **Game Developers (Unity, Unreal, Godot, Cocos, etc.):** Managing large sets of JSON/YAML config tables (`itemType`, `rarity`, `skillEffect`, `elementId`).
+  3. **Enterprise / DevOps Engineers:** Working with legacy JSON/YAML configs full of short domain codes.
+  4. **Existing `vscode-uuid-reference` users:** Natural cross-promotion within the `khoand7` extension ecosystem.
+- **Market Size:** Niche, yet broader than `vscode-uuid-reference` since numeric/short-code enums in JSON/YAML are more common than standalone UUIDs. Adoption hinges on **fast onboarding (< 30 seconds)** and clear before/after demo visuals.
 
 ---
 
-## 3. Phân tích Ưu & Nhược điểm
+## 3. Pros, Cons & Technical Risks
 
-### 3.1. Ưu điểm (Strengths)
-1. **Đọc hiểu JSON tức thì:** Không cần tra tài liệu/codebase hay rê chuột từng dòng; nhìn qua file JSON là hiểu ngay ý nghĩa của mọi magic number/code.
-2. **Không phá vỡ cú pháp JSON:** Annotation chỉ là lớp hiển thị ảo (VS Code Decoration), file JSON giữ nguyên 100% hợp lệ.
-3. **Nhẹ hơn JSON Schema nhiều lần:** Khai báo một enum chỉ cần một object `"value": "meaning"` đơn giản trong `.jsonreference`.
-4. **Hỗ trợ cả Project & Global scope:** Dùng chung bộ enum theo team qua Git (`.jsonreference` trong repo) hoặc lưu các enum cá nhân/dùng chung nhiều dự án (global scope).
-5. **Tái sử dụng kiến trúc đã kiểm chứng từ `vscode-uuid-reference`:** 3-layer file watcher, incremental `mtime`/SHA-256 cache, viewport-only debounced inline decorator, pure-Node test suite và CI Trusted Publishing (VS Code Marketplace + Open VSX).
+### 3.1. Strengths
+1. **Instant readability:** Understand magic numbers and enum codes at a glance without hovering line by line or cross-referencing codebases.
+2. **Non-invasive:** Inline hints are virtual VS Code decorations; JSON/YAML files stay 100% valid and untouched.
+3. **Far lighter than JSON Schema:** Defining an enum is just a flat `"value": "meaning"` object.
+4. **Unified JSON, JSONC & YAML support:** One configuration format covers all three formats seamlessly.
+5. **Proven architectural foundation:** Reuses battle-tested patterns from `vscode-uuid-reference` (3-layer file watcher, incremental `mtime`/SHA-256 cache, viewport-only debounced inline decorator, pure-Node unit tests, and OIDC Trusted Publishing to VS Code Marketplace & Open VSX).
 
-### 3.2. Nhược điểm & Thách thức kỹ thuật (Weaknesses & Risks)
+### 3.2. Weaknesses & Mitigations
 
-| Thách thức | Mức độ | Hướng giải quyết đề xuất |
+| Challenge | Severity | Mitigation |
 | --- | --- | --- |
-| **Cold-start friction:** Khác với UUID (tự nhận diện qua regex), enum trong JSON đòi hỏi user phải khai báo mapping `path -> enum`. Nếu cấu hình rườm rà, user sẽ ngại dùng. | **Cao** | Cung cấp lệnh **1-click "Bind Path to Enum…"** (chuột phải / Code Action tại con trỏ) tự sinh JSON path + gợi ý wildcard `[*]` và `$..key`. |
-| **JSON đang gõ dở (Invalid syntax):** Khi user đang chỉnh sửa, `JSON.parse` sẽ lỗi làm mất toàn bộ inline hints. | **Cao** | Dùng fault-tolerant JSONC parser (`jsonc-parser` của Microsoft, ~15KB, không phụ thuộc nặng) để vẫn lấy được AST/path khi file có lỗi cú pháp cục bộ. |
-| **Hiệu năng trên file JSON lớn (5MB+):** Parse AST mỗi lần gõ phím có thể gây giật editor. | **Trung bình** | Cache AST theo `document.version`, debounce typing (250ms) & scroll (100ms), giới hạn file size tối đa (mặc định 5MB), và chỉ render cho `visibleRanges` + buffer. |
-| **Rối mắt (Visual clutter):** Dòng JSON compact/minified có quá nhiều enum khiến phần chú thích dài lê thê. | **Trung bình** | Áp dụng `maxPerLine` (mặc định 3 hoặc 5), `maxLength` mỗi mục, bỏ qua dòng > 2000 ký tự, và có phím tắt/command toggle nhanh. |
-| **Độ chồng lấn với JSON Schema:** Team đã có sẵn JSON Schema có thể không muốn định nghĩa lại enum. | **Thấp (Cơ hội)** | Ở Phase 2, hỗ trợ import/đọc trực tiếp `enum` + `enumDescriptions` từ file JSON Schema hoặc TypeScript enum. |
+| **Cold-start friction:** Unlike UUIDs (auto-detected by format), enums require mapping `path -> enum`. | **High** | Provide a **1-click "Bind Current Path to Enum…"** command (context menu / Quick Fix) that infers candidate paths (`$.orders[*].status`, `$..status`) and writes directly to the config file. |
+| **Invalid syntax while typing:** Partial edits break `JSON.parse` and would cause inline hints to flicker or vanish. | **High** | Use fault-tolerant parsers: Microsoft's `jsonc-parser` for JSON/JSONC and `yaml` (v2) for YAML, both of which produce partial ASTs with exact character ranges. |
+| **Performance on large files (5MB+):** Re-parsing ASTs on every keystroke can lag the editor. | **Medium** | Cache parsed ASTs by `document.version`, debounce edits (250ms) and scrolls (100ms), enforce `maxFileSizeKb` (default 5MB), and decorate `visibleRanges` + buffer only. |
+| **Visual clutter on compact/minified lines:** One line with many enums can produce an overly long suffix. | **Medium** | Enforce `maxPerLine`, `maxLength`, `MAX_ANNOTATED_LINE_LENGTH` (2000 chars), and provide a quick toggle command. |
+| **Overlap with existing JSON Schemas:** Teams with mature schemas may not want to duplicate enums. | **Low (Opportunity)** | Phase 2 can add importing enums from JSON Schema, OpenAPI, or TypeScript `enum` files. |
 
 ---
 
-## 4. Yêu cầu chức năng (Functional Specification)
+## 4. Functional Specification (MVP v0.1)
 
-### 4.1. Định dạng hiển thị Inline (Inline Annotation)
+### 4.1. Supported Languages
+- `json` (`.json`)
+- `jsonc` (`.jsonc`, `.vscode/*.json`, etc.)
+- `yaml` (`.yaml`, `.yml`)
 
-Hiển thị dạng chữ mờ (italic, màu `editorCodeLens.foreground`) ở cuối dòng — tương tự `vscode-uuid-reference`:
+### 4.2. Inline Annotation Display
 
-- **1 enum trên 1 dòng:**
+Displayed as faded italic text (`editorCodeLens.foreground`) at the end of the line, matching `vscode-uuid-reference`:
+
+- **Single enum on a line (JSON):**
   ```json
-  "status": 1,                                 // "1": "Pending Payment"
+  "status": 1,                                 // Pending
   ```
-- **Nhiều enum trên cùng 1 dòng** (ví dụ object viết gọn hoặc mảng giá trị enum):
+- **Single enum on a line (YAML):**
+  ```yaml
+  status: 1                                    // Pending
+  ```
+- **Multiple enums on the same line:**
   ```json
-  { "status": 1, "role": "ADM" },              // "1": "Pending Payment" // "ADM": "Administrator"
-  "permissions": [1, 2],                       // "1": "Read" // "2": "Write"
+  { "status": 1, "role": "ADM" },              // Pending // Administrator
+  "permissions": [1, 2],                       // Read // Write
   ```
-- **Quy tắc hiển thị chi tiết:**
-  - Thứ tự xuất hiện trên annotation trùng với thứ tự từ trái sang phải trên dòng.
-  - Định dạng mặc định mỗi mục: `// "<rawValue>": "<meaning>"` (hoặc có thể tùy chỉnh template qua setting, ví dụ `inline.itemFormat` mặc định `"// \"{value}\": \"{meaning}\""` và `inline.separator` mặc định `" "`).
-  - Nếu cùng 1 giá trị + cùng 1 enum lặp lại trên cùng 1 dòng → có thể khử trùng lặp (configurable `deduplicateOnLine: true`).
-  - Nếu 1 dòng có nhiều hơn `maxPerLine` (mặc định `4`) enum → hiển thị `(+N more)` ở cuối.
-  - Nếu giá trị trong JSON khớp path đã map nhưng **không có trong từ điển enum** → mặc định bỏ qua (hoặc tùy chọn hiện `// "<val>": <unknown>` / warning ở chế độ strict).
-  - **Không annotate chính file cấu hình** (`.jsonreference`, các file enum definition được `$ref`).
+  ```yaml
+  permissions: [1, 2]                          // Read // Write
+  ```
 
-> **Ghi chú thiết kế (End-of-Line vs Inlay Hints):**  
-> - **v1.0 (Mặc định):** End-of-line `TextEditorDecorationType` (`isWholeLine: true`, `after`), khớp chính xác format `// "enum1": "mean1" // "enum2": "mean2"` và không làm xê dịch cột code khi đọc.  
-> - **v2.0 (Tùy chọn):** Có thể bổ sung mode `inlayHints` (dùng `vscode.InlayHintsProvider`) để hiện nhãn nhỏ ngay cạnh từng giá trị nếu user thích phong cách TypeScript/Rust inlay hints.
+**Display rules:**
+- Annotations appear in left-to-right order of the matched values on that line.
+- Default per-item format: `// {meaning}` (customizable via `jsonReference.inline.itemFormat`, e.g. `// "{value}": "{meaning}"`), joined by `jsonReference.inline.separator` (default `" "`).
+- Duplicate `(enumName, value)` pairs on the same line are deduplicated by default (`jsonReference.inline.deduplicateOnLine: true`).
+- If a line contains more than `maxPerLine` (default `4`) matches, append `(+N more)`.
+- Values on a mapped path that are **not found** in the enum dictionary are silently skipped by default.
+- Configuration files themselves (`.vscode/json-reference.json`, `.jsonreference`, `~/.jsonreference`) are never annotated.
 
 ---
 
-### 4.2. File cấu hình `.jsonreference` & Scope
+### 4.3. Configuration Files & Scope Precedence
 
-#### A. Hai cấp độ Scope
-1. **Project Scope:**
-   - Mặc định tìm file `.jsonreference` tại thư mục gốc workspace (có thể đổi đường dẫn qua setting `jsonReference.configFile`, hỗ trợ cả `.vscode/json-reference.json`).
-   - Hỗ trợ cú pháp **JSONC** (cho phép comment `//`, `/* */` và trailing comma).
-   - Có thể commit lên Git để cả team dùng chung.
-2. **Global Scope:**
-   - Mặc định đọc từ `~/.jsonreference` (cấu hình qua `jsonReference.globalConfigFile`) **và/hoặc** khai báo trực tiếp trong VS Code User Settings (`jsonReference.globalEnums`, `jsonReference.globalMappings`).
-   - Phù hợp cho các enum dùng chung xuyên suốt nhiều project (HTTP status, country code, currency, mã nội bộ công ty…).
-3. **Thứ tự ưu tiên (Precedence):**
-   - **Project Scope > Global Scope.**
-   - Nếu trùng tên enum: Project enum được merge/ghi đè lên Global enum (theo từng key hoặc toàn bộ).
-   - Nếu nhiều mapping rule cùng khớp 1 `(file, jsonPath)`: rule có độ đặc hiệu cao hơn (project trước global, fileMatch cụ thể trước wildcard, exact path trước recursive `$..`) sẽ thắng.
+#### Scope Hierarchy (Highest → Lowest Priority)
+1. **Project `.vscode/json-reference.json`** *(highest priority)*
+2. **Project `.jsonreference`** (at workspace root)
+3. **Global config** (`~/.jsonreference` by default, configurable via `jsonReference.globalConfigFile`)
 
-#### B. Cấu trúc file `.jsonreference`
+> **Resolution behavior:**
+> - All existing config files in the hierarchy are loaded and merged.
+> - **Enums:** If the same enum name exists in multiple scopes, entries from higher-priority scopes override lower-priority scopes (key-level merge, so project config can extend or override specific values of a global enum).
+> - **Mappings:** Rules from higher-priority scopes are evaluated before lower-priority scopes. Within the same scope, more specific paths (exact path > wildcard `[*]`/`*` > recursive `$..`) win.
+> - Users may also set `jsonReference.configFile` to point to a custom project config path (if set, it takes highest priority).
+> - All config files support **JSONC** (comments and trailing commas).
+
+#### Configuration Schema (v0.1 — Direct Key-Value Format)
+
+Keep v0.1 dead simple: every enum is a flat `value -> meaning` string map.
 
 ```jsonc
 {
-  // Khai báo các enum dùng chung
+  // Reusable enum definitions (flat key -> meaning map)
   "enums": {
-    // Dạng 1: Key-Value trực tiếp (đơn giản nhất)
     "OrderStatus": {
       "0": "Draft",
-      "1": "Pending Payment",
+      "1": "Pending",
       "2": "Paid",
-      "3": "Cancelled"
+      "3": "Shipped",
+      "4": "Cancelled"
     },
-
-    // Dạng 2: Tham chiếu tới file JSON ngoài (tái sử dụng cơ chế từ vscode-uuid-reference)
-    "ErrorCode": {
-      "$ref": "./docs/error-codes.json",
-      "keyField": "code",         // optional: auto-detect nếu là direct map
-      "labelField": "message"     // optional
-    },
-
-    // Dạng 3: Enum kèm metadata (mô tả mở rộng cho Hover)
     "UserRole": {
-      "ADMIN": { "label": "Administrator", "description": "Full access to all resources" },
-      "USER":  { "label": "Standard User" }
+      "ADM": "Administrator",
+      "EDT": "Editor",
+      "VWR": "Viewer"
+    },
+    "Permission": {
+      "1": "Read",
+      "2": "Write",
+      "3": "Delete"
     }
   },
 
-  // Ánh xạ File + JSON Path -> Enum
+  // File + Path -> Enum mappings
   "mappings": [
     {
-      // Glob pattern khớp đường dẫn tương đối từ workspace root (mặc định "**/*" nếu bỏ qua)
-      "fileMatch": ["data/orders/**/*.json", "fixtures/order-*.json"],
+      // Glob patterns relative to workspace root (defaults to all supported files if omitted)
+      "fileMatch": ["data/orders/**/*.json", "data/orders/**/*.yaml", "data/orders/**/*.yml"],
       "paths": {
         "$.status": "OrderStatus",
         "$.items[*].status": "OrderStatus",
@@ -145,10 +152,9 @@ Hiển thị dạng chữ mờ (italic, màu `editorCodeLens.foreground`) ở cu
       }
     },
     {
-      // Mapping gọn cho mọi file JSON trong project
-      "fileMatch": ["**/*.json", "**/*.jsonc"],
+      // Applies to all JSON/JSONC/YAML files in the project
+      "fileMatch": ["**/*.json", "**/*.jsonc", "**/*.yaml", "**/*.yml"],
       "paths": {
-        "$..errorCode": "ErrorCode",
         "$..orderStatus": "OrderStatus"
       }
     }
@@ -156,133 +162,137 @@ Hiển thị dạng chữ mờ (italic, màu `editorCodeLens.foreground`) ở cu
 }
 ```
 
-#### C. Cú pháp JSON Path hỗ trợ (Đơn giản, dễ nhớ)
+#### Supported Path Syntax
 
-Thay vì bắt người dùng học toàn bộ chuẩn JSONPath phức tạp, extension hỗ trợ tập con trực quan, đủ bao phủ 99% trường hợp thực tế:
+A clean, intuitive subset of JSONPath that works identically for JSON, JSONC, and YAML:
 
-| Cú pháp Path | Ý nghĩa | Ví dụ khớp |
+| Pattern | Meaning | Example Matches |
 | --- | --- | --- |
-| `$.status` (hoặc `status`) | Khớp chính xác đường dẫn từ root | `{ "status": 1 }` |
-| `$.orders[*].status` | Wildcard cho mọi phần tử mảng | `orders[0].status`, `orders[5].status` |
-| `$.map.*.status` | Wildcard cho mọi key object ở đúng 1 cấp | `map.vn.status`, `map.us.status` |
-| `$..status` | Khớp key `status` ở **bất kỳ độ sâu nào** | `$.status`, `$.a.b[0].status` |
-| `$.permissions[*]` | Khớp từng phần tử bên trong mảng | `"permissions": [1, 2, 3]` |
-| `$.items[*].$key` *(Phase 2)* | Khớp chính **tên key** của object (khi key là mã enum) | `"byStatus": { "1": {...}, "2": {...} }` |
+| `$.status` (or `status`) | Exact path from document root | `status` at root |
+| `$.orders[*].status` | Wildcard for any array element | `orders[0].status`, `orders[5].status` |
+| `$.regions.*.status` | Wildcard for any single-level object key | `regions.vn.status`, `regions.us.status` |
+| `$..status` | Recursive match for key `status` at any depth | `$.status`, `$.a.b[0].status` |
+| `$.permissions[*]` | Each item inside an array | `permissions: [1, 2]` |
 
 ---
 
-### 4.3. Trải nghiệm định nghĩa Path → Enum thuận tiện (Ergonomic UX)
+### 4.4. Ergonomic Path-to-Enum Workflow
 
-Để giải quyết triệt để rào cản cấu hình ban đầu, extension cung cấp các luồng thao tác nhanh ngay trong editor:
+1. **Bind Current Path to Enum…** *(Right-click context menu, Quick Fix, or Command Palette)*:
+   - Place the cursor on any value in a JSON, JSONC, or YAML file (e.g., `1` at `orders[2].status`).
+   - The extension inspects the AST at the cursor and presents smart path candidates in a QuickPick:
+     1. `$.orders[*].status` *(Recommended — matches all array items)*
+     2. `$..status` *(Matches `status` at any depth)*
+     3. `$.orders[2].status` *(Exact path)*
+   - Choose `fileMatch` scope:
+     1. Current file (e.g. `data/orders/sample.json`)
+     2. All files in current folder (e.g. `data/orders/*.json`)
+     3. All JSON/YAML files (`**/*.{json,jsonc,yaml,yml}`)
+   - Pick an existing enum or select **`+ Create new enum…`** to define one inline.
+   - Choose target config file if both exist (defaults to `.vscode/json-reference.json` if present, else `.jsonreference`, or creates `.vscode/json-reference.json` / `.jsonreference` per user choice).
+   - Writes the update while preserving JSONC comments and immediately refreshes inline hints.
 
-1. **Bind Path to Enum at Cursor** *(Chuột phải / Quick Fix `Cmd+.` / Command Palette)*:
-   - Đặt con trỏ vào bất kỳ giá trị nào trong file JSON (ví dụ số `1` tại `orders[2].status`).
-   - Extension phân tích AST tại vị trí con trỏ và đề xuất danh sách path thông minh qua QuickPick:
-     1. `$.orders[*].status` *(Recommended — áp dụng cho mọi phần tử mảng)*
-     2. `$..status` *(Mọi field tên `status` ở bất kỳ độ sâu nào)*
-     3. `$.orders[2].status` *(Chính xác vị trí hiện tại)*
-   - Bước 2: Chọn phạm vi file (`fileMatch`):
-     1. File hiện tại (vd: `data/orders/sample.json`)
-     2. Mọi file trong thư mục hiện tại (vd: `data/orders/*.json`)
-     3. Mọi file JSON trong project (`**/*.json`)
-   - Bước 3: Chọn enum đã có trong danh sách, **hoặc** chọn `+ Create new enum…` để tạo mới ngay.
-   - Extension tự động cập nhật `.jsonreference` (giữ nguyên comment JSONC) và hiển thị inline ngay lập tức.
+2. **Copy Path at Cursor (`JSON Reference: Copy Path`)**:
+   - Copies the normalized path (`$.orders[*].status` or exact path) to the clipboard.
 
-2. **Add Value to Enum** *(Quick Fix / Command)*:
-   - Khi con trỏ nằm trên một giá trị thuộc path đã map enum nhưng chưa có trong từ điển → hiện gợi ý thêm `"<value>": "<meaning>"` vào `.jsonreference`.
-
-3. **Copy JSON Path**:
-   - Chuột phải tại bất kỳ node JSON nào → copy path (`$.orders[*].status` hoặc `$.orders[2].status`) vào clipboard.
-
-4. **JSON Schema hỗ trợ soạn thảo `.jsonreference`**:
-   - Đăng ký `jsonValidation` trong `package.json` cho file `.jsonreference` → người dùng được autocomplete cấu trúc file và cảnh báo lỗi cú pháp ngay khi gõ.
+3. **JSON Schema Validation for Config Files**:
+   - Registers `jsonValidation` in `package.json` for `.vscode/json-reference.json` and `.jsonreference` so users get schema validation and IntelliSense when editing config files manually.
 
 ---
 
-### 4.4. Tính năng bổ trợ (Hover, Autocomplete, Commands)
+### 4.5. Autocomplete, Hover & Commands (MVP v0.1)
 
-#### MVP (v0.1 – v0.2)
-- **Inline Annotations:** Hiển thị `// "enum1": "mean1" // "enum2": "mean2"` cuối dòng.
-- **Hover Provider:** Di chuột lên giá trị enum để xem:
-  - Tên Enum (`OrderStatus`)
-  - Giá trị & Ý nghĩa đầy đủ (không bị cắt ngắn)
-  - Path khớp (`$.orders[*].status`) & nguồn định nghĩa (Project / Global)
-  - Nút click **"Open Definition"** nhảy thẳng tới dòng khai báo trong `.jsonreference`.
-- **Status Bar Indicator:** Hiện số lượng enum đã load / trạng thái bật-tắt inline; click để mở Quick Menu.
-- **Auto-reload (3-layer watcher):** Sửa `.jsonreference` hoặc file `$ref` → cập nhật inline ngay lập tức.
+- **Autocomplete (`CompletionItemProvider`):**
+  - Triggered when editing a value at any mapped path in JSON, JSONC, or YAML.
+  - Lists all defined enum values for that path, showing the human-readable meaning in `detail` / `documentation` and fuzzy-searchable by **both value and meaning** (`filterText: "${value} ${meaning}"`).
+  - Formats the inserted text appropriately for the language and value type:
+    - JSON/JSONC: inserts numeric/boolean literals unquoted when appropriate (or strings quoted) and avoids double quotes when already inside a string literal.
+    - YAML: inserts clean scalar values.
+- **Hover (`HoverProvider`):**
+  - Hovering over a matched enum value shows:
+    - Enum name (`OrderStatus`)
+    - Raw value & full meaning (untruncated)
+    - Matched path rule & config scope (`.vscode/json-reference.json` / `.jsonreference` / Global)
+    - Clickable **"Open Definition"** link jumping directly to the enum in the config file.
+- **Status Bar Indicator:**
+  - Shows active state (or toggle shortcut) when viewing a JSON/JSONC/YAML file.
+- **Auto-Reload (3-Layer Watcher):**
+  - Automatically reloads when any project/global config file changes on disk, on save, or when VS Code regains window focus.
 - **Commands:**
   - `JSON Reference: Bind Current Path to Enum…`
-  - `JSON Reference: Copy JSON Path`
+  - `JSON Reference: Copy Path`
   - `JSON Reference: Toggle Inline Descriptions`
-  - `JSON Reference: Open Project Config (.jsonreference)`
-  - `JSON Reference: Open Global Config`
+  - `JSON Reference: Open Project Config File`
+  - `JSON Reference: Open Global Config File`
   - `JSON Reference: Browse All Enums`
   - `JSON Reference: Reload Configuration`
 
-#### Phase 2 (v0.3+)
-- **Enum Autocomplete (`CompletionItemProvider`):** Khi gõ giá trị tại path đã map enum, gợi ý tất cả giá trị hợp lệ kèm mô tả.
-- **Unknown Value Diagnostics (tùy chọn):** Gạch chân vàng (warning) nếu giá trị không thuộc enum đã định nghĩa + Quick Fix thêm vào enum.
-- **Import từ nguồn có sẵn:** Hỗ trợ import/đọc enum từ file TypeScript (`enum Foo {}`), OpenAPI/JSON Schema (`enum` + `enumDescriptions`), hoặc file CSV.
-- **Bitmask / Flag Enums:** Hỗ trợ giải nghĩa cờ bitmask (vd: `5` → `READ | EXEC`).
-- **Inlay Hints Mode:** Tùy chọn hiển thị nhãn ngay sát từng giá trị thay vì cuối dòng.
-- **Multi-root / Nested `.jsonreference`:** Hỗ trợ nhiều workspace folder hoặc `.jsonreference` đặt riêng theo từng thư mục con.
+---
+
+### 4.6. Phase 2 / Future Enhancements (Post-v0.1)
+
+- **External `$ref` Enum Sources:** Reference external JSON/YAML files with `keyField` / `labelField` (reusing `vscode-uuid-reference`'s auto-detection & incremental `SourceCache`).
+- **Rich Enum Metadata:** Support `{ "label": "...", "description": "..." }` for extended hover docs.
+- **Object Key Enums (`$key`):** Resolve enum meanings when the enum value is an object key (e.g. `"byStatus": { "1": { ... } }`).
+- **Unknown Value Diagnostics & Quick Fix:** Optional warning squiggle when a value is not in the enum, with a Quick Fix to add it to the config.
+- **Bitmask / Flag Enums:** Decode bitwise flags (e.g., `5` → `Read | Exec`).
+- **Import from Existing Definitions:** Import enums from JSON Schema, OpenAPI, or TypeScript `enum` files.
+- **Inlay Hints Mode:** Optional `InlayHintsProvider` display mode alongside end-of-line decorations.
 
 ---
 
-## 5. Kiến trúc kỹ thuật đề xuất
+## 5. Technical Architecture
 
-Tổ chức theo mô hình **Pure Core Modules + Thin VS Code Adapter** giống `vscode-uuid-reference` để toàn bộ logic cốt lõi có thể unit-test nhanh bằng pure Node.
+Follows the **Pure Core Modules + Thin VS Code Adapter** architecture from `vscode-uuid-reference`, ensuring all core logic is unit-testable in pure Node without a VS Code host.
+
+> **Engineering Convention:** All source code, comments, JSDoc, test descriptions, and documentation MUST be written in **English**.
 
 ```text
 src/
-├── jsonAst.ts         # Parse JSON/JSONC (dùng jsonc-parser), trích xuất node + path + range (pure)
-├── pathMatcher.ts     # Compile & match JSON path patterns ($.a.b, [*], *, $..key) + glob fileMatch (pure)
-├── enumRegistry.ts    # Merge Project + Global enums, load external $ref files (pure)
-├── annotate.ts        # Gom các enum khớp trên từng dòng -> chuỗi `// "e1": "m1" // "e2": "m2"` (pure)
-├── config.ts          # Đọc settings, resolve .jsonreference (project & global), path utils
-├── configEditor.ts    # Cập nhật .jsonreference giữ nguyên format/comment khi user dùng Bind Path
-├── sourceCache.ts     # Cache mtime/size + SHA-256 cho file config & $ref (tái sử dụng từ uuid-ref)
-├── watcher.ts         # 3-layer file watcher (tái sử dụng từ uuid-ref)
-├── inline.ts          # Viewport-only debounced inline decorator (tái sử dụng & mở rộng từ uuid-ref)
-├── hover.ts           # Hover provider cho giá trị enum
-└── extension.ts       # Entrypoint: kích hoạt, đăng ký commands, context menu, providers
+├── parsers/
+│   ├── types.ts        # Shared DocumentNode, PathSegment, Range types (pure)
+│   ├── jsonParser.ts   # Fault-tolerant JSON/JSONC parser via jsonc-parser (pure)
+│   └── yamlParser.ts   # Fault-tolerant YAML parser via yaml v2 (pure)
+├── pathMatcher.ts      # Path pattern compiler & matcher + glob fileMatch (pure)
+├── enumRegistry.ts     # Merge project (.vscode/json-reference.json > .jsonreference) & global configs (pure)
+├── annotate.ts         # Build per-line inline text `// Pending // Administrator` (pure)
+├── config.ts           # Settings, config file resolution, scope precedence
+├── configEditor.ts     # Comment-preserving JSONC updates for Bind Path command
+├── sourceCache.ts      # Incremental mtime/size + SHA-256 cache (reused from vscode-uuid-reference)
+├── watcher.ts          # 3-layer file watcher (reused from vscode-uuid-reference)
+├── inline.ts           # Viewport-only debounced inline decorator (reused/adapted)
+├── hover.ts            # HoverProvider for JSON/JSONC/YAML enum values
+├── completion.ts       # CompletionItemProvider for JSON/JSONC/YAML enum values
+└── extension.ts        # Activation, commands, menus, status bar, providers
 schemas/
-└── jsonreference.schema.json   # JSON Schema cho file .jsonreference
+└── json-reference.schema.json   # JSON Schema for .vscode/json-reference.json & .jsonreference
 scripts/
-├── test-core.js       # Unit tests thuần Node cho AST, pathMatcher, enumRegistry, annotate
-└── smoke-activate.js  # Smoke tests kích hoạt extension với mock vscode API
+├── test-core.js        # Pure-Node unit tests (parsers, pathMatcher, enumRegistry, annotate)
+└── smoke-activate.js   # Extension smoke tests with minimal vscode API mock
 ```
 
-### 5.1. Dependency & Performance Budget
-- **Runtime dependency duy nhất:** `jsonc-parser` (thư viện chính chủ của Microsoft cho VS Code, cực nhẹ, fault-tolerant khi JSON đang gõ dở, và hỗ trợ sửa JSONC giữ nguyên comment cho tính năng *Bind Path*).
-- **Activation Events:** `onLanguage:json`, `onLanguage:jsonc` (chỉ kích hoạt khi user mở file JSON/JSONC, không tốn tài nguyên khi không dùng).
-- **Giới hạn an toàn:**
-  - `maxFileSizeKb`: mặc định `5120` (5 MB) — bỏ qua file quá lớn để tránh treo UI.
-  - `MAX_ANNOTATED_LINE_LENGTH`: `2000` ký tự — bỏ qua file minified 1 dòng.
+### 5.1. Dependencies & Performance Budget
+- **Runtime dependencies (minimal, zero transitive bloat):**
+  - `jsonc-parser` (Microsoft, ~15KB) — fault-tolerant JSON/JSONC AST parsing + comment-preserving JSONC edits.
+  - `yaml` (v2, zero dependencies) — fault-tolerant YAML AST parsing with exact source offsets.
+- **Activation Events:** `onLanguage:json`, `onLanguage:jsonc`, `onLanguage:yaml`.
+- **Safety Limits:**
+  - `maxFileSizeKb`: default `5120` (5 MB).
+  - `MAX_ANNOTATED_LINE_LENGTH`: `2000` characters.
+  - Per-document AST cache keyed by `(uri, document.version)`.
 
-### 5.2. Settings đề xuất (`contributes.configuration`)
+### 5.2. Extension Settings (`contributes.configuration`)
 
-| Setting | Default | Mô tả |
+| Setting | Default | Description |
 | --- | --- | --- |
-| `jsonReference.configFile` | `.jsonreference` | Đường dẫn file config project scope |
-| `jsonReference.globalConfigFile` | `~/.jsonreference` | Đường dẫn file config global scope |
-| `jsonReference.inline.enabled` | `true` | Bật/tắt hiển thị inline |
-| `jsonReference.inline.itemFormat` | `// "{value}": "{meaning}"` | Định dạng cho mỗi enum hiển thị |
-| `jsonReference.inline.separator` | `" "` | Chuỗi ngăn cách khi có nhiều enum trên 1 dòng |
-| `jsonReference.inline.maxPerLine` | `4` | Số enum tối đa hiển thị trên 1 dòng |
-| `jsonReference.inline.maxLength` | `50` | Độ dài tối đa của mỗi meaning trước khi cắt `…` |
-| `jsonReference.hover.enabled` | `true` | Bật/tắt hover tooltip |
-| `jsonReference.maxFileSizeKb` | `5120` | Kích thước file JSON tối đa sẽ được parse (KB) |
-
----
-
-## 6. Câu hỏi cần chốt trước khi code (Open Questions for Review)
-
-1. **Tên file config mặc định:** Chốt dùng `.jsonreference` ở root project (và `~/.jsonreference` cho global), hay muốn ưu tiên `.vscode/json-reference.json` giống `vscode-uuid-reference`? *(Có thể hỗ trợ tự tìm `.jsonreference` trước, fallback sang `.vscode/json-reference.json`.)*
-2. **Định dạng khi có nhiều enum trên 1 dòng:**
-   - Ví dụ user nêu: `// "enum1": "mean1" // "enum2": "mean2"`
-   - Khi giá trị là số (`1`), bạn muốn giữ dấu ngoặc kép (`// "1": "Pending"`) hay giữ nguyên kiểu gốc (`// 1: "Pending"`)? *(Trong spec hiện đề xuất mặc định `// "{value}": "{meaning}"` và cho phép tùy biến qua setting.)*
-3. **Phạm vi MVP v0.1:** Bạn muốn bản đầu tiên gồm:
-   - Inline annotations + `.jsonreference` (project & global) + `$ref` ngoài + Hover + lệnh `Bind Current Path to Enum…`?
-   - Hay muốn đưa luôn **Autocomplete** vào ngay v0.1?
-4. **Hỗ trợ định dạng file ngoài JSON:** Trước mắt chỉ tập trung `json` / `jsonc` hay có dự định mở rộng sang `yaml` sau này?
+| `jsonReference.configFile` | `""` | Optional custom project config file path (overrides default `.vscode/json-reference.json` & `.jsonreference` lookup). |
+| `jsonReference.globalConfigFile` | `~/.jsonreference` | Path to the global config file. |
+| `jsonReference.inline.enabled` | `true` | Enable or disable end-of-line inline enum annotations. |
+| `jsonReference.inline.itemFormat` | `// {meaning}` | Template for each inline annotation (`{meaning}`, `{value}`, `{enum}`). |
+| `jsonReference.inline.separator` | `" "` | Separator between multiple annotations on the same line. |
+| `jsonReference.inline.deduplicateOnLine` | `true` | Avoid repeating identical enum meanings on the same line. |
+| `jsonReference.inline.maxPerLine` | `4` | Maximum number of enum annotations shown per line. |
+| `jsonReference.inline.maxLength` | `50` | Maximum character length of each meaning before truncation (`…`). |
+| `jsonReference.hover.enabled` | `true` | Show enum details on hover. |
+| `jsonReference.completion.enabled` | `true` | Enable enum value autocomplete at mapped paths. |
+| `jsonReference.maxFileSizeKb` | `5120` | Maximum document size (KB) to parse for enum annotations. |
