@@ -92,15 +92,19 @@ export function upsertBindingInConfig(input: BindPathEditInput): string {
         mappings?: Array<{ fileMatch?: string | string[]; paths?: Record<string, RawPathTarget> }>;
     } | undefined;
 
-    // 1. Create the enum block if requested and not already present.
+    // 1. Create or merge the enum block if new entries were supplied.
     if (input.newEnumEntries) {
-        const hasEnum = parsed?.enums && Object.prototype.hasOwnProperty.call(parsed.enums, input.enumName);
-        if (!hasEnum) {
-            const edits = modify(text, ['enums', input.enumName], input.newEnumEntries, {
-                formattingOptions: FORMAT_OPTIONS,
-            });
-            text = applyEdits(text, edits);
-        }
+        const existingEnum =
+            parsed?.enums && Object.prototype.hasOwnProperty.call(parsed.enums, input.enumName)
+                ? parsed.enums[input.enumName]
+                : undefined;
+        const merged = existingEnum
+            ? { ...existingEnum, ...input.newEnumEntries }
+            : input.newEnumEntries;
+        const edits = modify(text, ['enums', input.enumName], merged, {
+            formattingOptions: FORMAT_OPTIONS,
+        });
+        text = applyEdits(text, edits);
     }
 
     const pathTarget: RawPathTarget =

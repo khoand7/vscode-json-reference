@@ -300,7 +300,16 @@ export function activate(context: vscode.ExtensionContext): void {
                     lookupBy === 'index'
                         ? 'Enter a name for the new index-based enum (e.g. Operation)'
                         : 'Enter a name for the new enum (e.g. OrderStatus)',
-                validateInput: v => (v.trim() ? undefined : 'Enum name cannot be empty'),
+                validateInput: v => {
+                    const trimmed = v.trim();
+                    if (!trimmed) {
+                        return 'Enum name cannot be empty';
+                    }
+                    if (registry.getEnum(trimmed)) {
+                        return `Enum "${trimmed}" already exists. Pick a different name or select it from the list.`;
+                    }
+                    return undefined;
+                },
             });
             if (!nameInput) {
                 return;

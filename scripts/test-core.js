@@ -414,6 +414,21 @@ permissions: [1, 2]
         assert.strictEqual(hit.lookupBy, 'index');
         assert.strictEqual(hit.meaning, 'Blow');
         assert.strictEqual(hit.valueKey, 'true');
+
+        // Re-binding with the same enum name merges new entries instead of silently dropping them
+        const merged = upsertBindingInConfig({
+            existingText: updated,
+            fileMatch: '**/*.json',
+            pathPattern: '$.operation[*]',
+            enumName: 'Operation',
+            lookupBy: 'index',
+            newEnumEntries: { '4': 'Stop' },
+        });
+        const reg2 = new EnumRegistry([
+            { filePath: '/ws/.jsonreference', scope: 'project-root', priority: 20, text: merged },
+        ]);
+        assert.strictEqual(reg2.lookupValue('machine.json', ['operation', 0], 'true').meaning, 'Clamp');
+        assert.strictEqual(reg2.lookupValue('machine.json', ['operation', 4], 'false').meaning, 'Stop');
     });
 
     // --- 7. SourceCache ---
