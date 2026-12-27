@@ -46,7 +46,7 @@ When working with structured data files (JSON, JSONC, and YAML — such as API p
 2. **Non-invasive:** Inline hints are virtual VS Code decorations; JSON/YAML files stay 100% valid and untouched.
 3. **Far lighter than JSON Schema:** Defining an enum is just a flat `"value": "meaning"` object.
 4. **Unified JSON, JSONC & YAML support:** One configuration format covers all three formats seamlessly.
-5. **Proven architectural foundation:** Reuses battle-tested patterns from `vscode-uuid-reference` (3-layer file watcher, incremental `mtime`/SHA-256 cache, viewport-only debounced inline decorator, pure-Node unit tests, and OIDC Trusted Publishing to VS Code Marketplace & Open VSX).
+5. **Team-shareable via version control:** `.jsonreference` (or `.vscode/json-reference.json`) can be committed directly to the Git/GitHub repository so every developer on the project automatically shares the same enum definitions and path mappings.
 
 ### 3.2. Weaknesses & Mitigations
 
@@ -55,7 +55,7 @@ When working with structured data files (JSON, JSONC, and YAML — such as API p
 | **Cold-start friction:** Unlike UUIDs (auto-detected by format), enums require mapping `path -> enum`. | **High** | Provide a **1-click "Bind Current Path to Enum…"** command (context menu / Quick Fix) that infers candidate paths (`$.orders[*].status`, `$..status`) and writes directly to the config file. |
 | **Invalid syntax while typing:** Partial edits break `JSON.parse` and would cause inline hints to flicker or vanish. | **High** | Use fault-tolerant parsers: Microsoft's `jsonc-parser` for JSON/JSONC and `yaml` (v2) for YAML, both of which produce partial ASTs with exact character ranges. |
 | **Performance on large files (5MB+):** Re-parsing ASTs on every keystroke can lag the editor. | **Medium** | Cache parsed ASTs by `document.version`, debounce edits (250ms) and scrolls (100ms), enforce `maxFileSizeKb` (default 5MB), and decorate `visibleRanges` + buffer only. |
-| **Visual clutter on compact/minified lines:** One line with many enums can produce an overly long suffix. | **Medium** | Enforce `maxPerLine`, `maxLength`, `MAX_ANNOTATED_LINE_LENGTH` (2000 chars), and provide a quick toggle command. |
+| **Visual clutter on compact/minified lines:** Minified or overly dense lines can produce unreadable suffixes. | **Medium** | **Ignore minified lines** (skip lines exceeding `MAX_ANNOTATED_LINE_LENGTH`, default 2000 chars, or minified single-line payloads). For normal compact lines, enforce `maxPerLine`, `maxLength`, and provide a quick toggle command. |
 | **Overlap with existing JSON Schemas:** Teams with mature schemas may not want to duplicate enums. | **Low (Opportunity)** | Phase 2 can add importing enums from JSON Schema, OpenAPI, or TypeScript `enum` files. |
 
 ---
@@ -93,6 +93,7 @@ Displayed as faded italic text (`editorCodeLens.foreground`) at the end of the l
 - Default per-item format: `// {meaning}` (customizable via `jsonReference.inline.itemFormat`, e.g. `// "{value}": "{meaning}"`), joined by `jsonReference.inline.separator` (default `" "`).
 - Duplicate `(enumName, value)` pairs on the same line are deduplicated by default (`jsonReference.inline.deduplicateOnLine: true`).
 - If a line contains more than `maxPerLine` (default `4`) matches, append `(+N more)`.
+- **Minified lines are ignored:** Lines exceeding `MAX_ANNOTATED_LINE_LENGTH` (default `2000` characters) or detected as minified single-line payloads are automatically skipped.
 - Values on a mapped path that are **not found** in the enum dictionary are silently skipped by default.
 - Configuration files themselves (`.vscode/json-reference.json`, `.jsonreference`, `~/.jsonreference`) are never annotated.
 
