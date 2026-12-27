@@ -135,7 +135,12 @@
         "jsonReference.inline.itemFormat": {
           "type": "string",
           "default": "// {meaning}",
-          "markdownDescription": "Format template for each inline enum annotation. Supported placeholders: `{meaning}`, `{value}`, `{enum}`."
+          "markdownDescription": "Format template for single-enum lines and array-of-enum lines. Supported placeholders: `{meaning}`, `{value}`, `{enum}`, `{key}`."
+        },
+        "jsonReference.inline.multiItemFormat": {
+          "type": "string",
+          "default": "// {key}: {meaning}",
+          "markdownDescription": "Format template used when a single line contains 2 or more enum values with distinct object keys (e.g. `{\"type\": 1, \"user\": 1}` -> `// type: Order // user: Admin`). Supported placeholders: `{key}`, `{meaning}`, `{value}`, `{enum}`."
         },
         "jsonReference.inline.separator": {
           "type": "string",

@@ -9,15 +9,24 @@ import { ScalarNode } from './parsers/types';
 export const MAX_ANNOTATED_LINE_LENGTH = 2000;
 
 export interface LineAnnotationOptions {
-    /** Format template per item. Placeholders: `{meaning}`, `{value}`, `{enum}`. Default: `// {meaning}`. */
+    /**
+     * Format template for single-enum lines and array-of-enum lines.
+     * Placeholders: `{meaning}`, `{value}`, `{enum}`, `{key}`. Default: `// {meaning}`.
+     */
     itemFormat?: string;
+    /**
+     * Format template used when a single line contains 2 or more enum values
+     * belonging to distinct object keys (e.g. `{"type": 1, "user": 1}`).
+     * Placeholders: `{key}`, `{meaning}`, `{value}`, `{enum}`. Default: `// {key}: {meaning}`.
+     */
+    multiItemFormat?: string;
     /** Separator between multiple annotations on the same line. Default: `" "`. */
     separator?: string;
     /** Maximum character length of each meaning before truncation. Default: `50`. */
     maxLength: number;
     /** Maximum number of annotations displayed per line. Default: `4`. */
     maxPerLine?: number;
-    /** Skip duplicate `(enumName, valueKey)` pairs on the same line. Default: `true`. */
+    /** Skip duplicate `(key, enumName, valueKey)` tuples on the same line. Default: `true`. */
     deduplicateOnLine?: boolean;
 }
 
@@ -25,6 +34,8 @@ export interface EnumLookupHit {
     enumName: string;
     valueKey: string;
     meaning: string;
+    /** Immediate object property key for this value, if not an array element. */
+    key?: string;
 }
 
 function collapseWhitespace(text: string): string {
@@ -37,23 +48,20 @@ function truncate(text: string, max: number): string {
 
 /**
  * Heuristic check for minified lines:
- *   - Exceeds `MAX_ANNOTATED_LINE_LENGTH` (default 2000 chars), OR
- *   - Single-line document with high token density (e.g. a compact minified JSON object).
+ *   - Exceeds `MAX_ANNOTATED_LINE_LENGTH` (default 2000 chars).
  */
 export function isMinifiedLine(lineText: string, maxLineLength = MAX_ANNOTATED_LINE_LENGTH): boolean {
-    if (lineText.length > maxLineLength) {
-        return true;
-    }
-    return false;
+    return lineText.length > maxLineLength;
 }
 
 /**
  * Builds the end-of-line inline annotation text for a single line.
  *
- * Examples with default `itemFormat = "// {meaning}"` and `separator = " "`:
- *   - 1 enum on line  -> `// Pending`
- *   - 2 enums on line -> `// Pending // Administrator`
- *   - > maxPerLine    -> `// Pending // Paid (+2 more)`
+ * Examples with defaults (`itemFormat = "// {meaning}"`, `multiItemFormat = "// {key}: {meaning}"`):
+ *   - 1 enum on line              -> `// Pending`
+ *   - 2+ enums with distinct keys -> `// type: Order // user: Admin`
+ *   - 2+ enums in a single array  -> `// Read // Write`
+ *   - > maxPerLine                -> `// type: Order // user: Admin (+2 more)`
  *
  * Returns `undefined` when the line is minified or has no matching enum values.
  */
@@ -68,20 +76,23 @@ export function buildLineAnnotation(
     }
 
     const itemFormat = opts.itemFormat ?? '// {meaning}';
+    const multiItemFormat = opts.multiItemFormat ?? '// {key}: {meaning}';
     const separator = opts.separator ?? ' ';
     const maxPerLine = opts.maxPerLine ?? 4;
     const deduplicate = opts.deduplicateOnLine ?? true;
 
     const seen = new Set<string>();
-    const parts: string[] = [];
-    let hidden = 0;
+    const collected: Array<EnumLookupHit & { cleanMeaning: string }> = [];
 
     for (const node of lineNodes) {
         const hit = lookup(node);
         if (!hit) {
             continue;
         }
-        const dedupeKey = `${hit.enumName}\0${hit.valueKey}`;
+        const lastSeg = node.path.length > 0 ? node.path[node.path.length - 1] : undefined;
+        const key = hit.key ?? (typeof lastSeg === 'string' ? lastSeg : undefined);
+
+        const dedupeKey = `${key ?? ''}\0${hit.enumName}\0${hit.valueKey}`;
         if (deduplicate && seen.has(dedupeKey)) {
             continue;
         }
@@ -92,22 +103,38 @@ export function buildLineAnnotation(
             continue;
         }
 
+        collected.push({ ...hit, key, cleanMeaning });
+    }
+
+    if (collected.length === 0) {
+        return undefined;
+    }
+
+    // Use `multiItemFormat` when the line has 2+ matched enums across distinct object keys.
+    const distinctKeys = new Set<string>();
+    for (const item of collected) {
+        if (item.key) {
+            distinctKeys.add(item.key);
+        }
+    }
+    const useMultiKeyFormat = collected.length >= 2 && distinctKeys.size >= 2;
+
+    const parts: string[] = [];
+    let hidden = 0;
+
+    for (const item of collected) {
         if (parts.length >= maxPerLine) {
             hidden++;
             continue;
         }
-
-        const truncatedMeaning = truncate(cleanMeaning, opts.maxLength);
-        const formatted = itemFormat
+        const truncatedMeaning = truncate(item.cleanMeaning, opts.maxLength);
+        const template = useMultiKeyFormat && item.key ? multiItemFormat : itemFormat;
+        const formatted = template
+            .replace(/\{key\}/g, item.key ?? '')
             .replace(/\{meaning\}/g, truncatedMeaning)
-            .replace(/\{value\}/g, hit.valueKey)
-            .replace(/\{enum\}/g, hit.enumName);
-
+            .replace(/\{value\}/g, item.valueKey)
+            .replace(/\{enum\}/g, item.enumName);
         parts.push(formatted);
-    }
-
-    if (parts.length === 0) {
-        return undefined;
     }
 
     return parts.join(separator) + (hidden > 0 ? ` (+${hidden} more)` : '');

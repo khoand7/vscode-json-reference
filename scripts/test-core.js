@@ -221,29 +221,49 @@ permissions: [1, 2]
     });
 
     // --- 5. Inline Line Annotation ---
-    await test('buildLineAnnotation formats single and multi-enum lines as // Meaning', () => {
-        const text = `{ "status": 1, "role": "ADM" }`;
-        const doc = parseStructuredDocument(text, 'json');
-        const map = new Map([
-            ['1', { enumName: 'OrderStatus', valueKey: '1', meaning: 'Pending' }],
-            ['ADM', { enumName: 'UserRole', valueKey: 'ADM', meaning: 'Administrator' }],
-        ]);
+    await test('buildLineAnnotation formats single-enum, multi-key, and array lines accurately', () => {
+        const text1 = `{ "type": 1, "user": 1 }`;
+        const doc1 = parseStructuredDocument(text1, 'json');
+        const text2 = `{ "user": 2, "type": 2 }`;
+        const doc2 = parseStructuredDocument(text2, 'json');
+        const textArr = `{ "permissions": [1, 2] }`;
+        const docArr = parseStructuredDocument(textArr, 'json');
 
-        const single = buildLineAnnotation(
-            '  "status": 1,',
-            [doc.nodes[0]],
-            n => map.get(n.valueKey),
-            { maxLength: 50 }
-        );
-        assert.strictEqual(single, '// Pending');
+        const lookupByPath = node => {
+            const key = node.path[node.path.length - 1];
+            if (key === 'type') {
+                return node.valueKey === '1'
+                    ? { enumName: 'OrderType', valueKey: '1', meaning: 'Order' }
+                    : { enumName: 'OrderType', valueKey: '2', meaning: 'Refund' };
+            }
+            if (key === 'user') {
+                return node.valueKey === '1'
+                    ? { enumName: 'UserRole', valueKey: '1', meaning: 'Admin' }
+                    : { enumName: 'UserRole', valueKey: '2', meaning: 'Guest' };
+            }
+            if (node.path[0] === 'permissions') {
+                return node.valueKey === '1'
+                    ? { enumName: 'Permission', valueKey: '1', meaning: 'Read' }
+                    : { enumName: 'Permission', valueKey: '2', meaning: 'Write' };
+            }
+            return undefined;
+        };
 
-        const multi = buildLineAnnotation(
-            text,
-            doc.nodesByLine.get(0),
-            n => map.get(n.valueKey),
-            { maxLength: 50 }
-        );
-        assert.strictEqual(multi, '// Pending // Administrator');
+        // Single enum on a line -> `// Order`
+        const single = buildLineAnnotation('  "type": 1,', [doc1.nodes[0]], lookupByPath, { maxLength: 50 });
+        assert.strictEqual(single, '// Order');
+
+        // Multiple enums with distinct keys -> `// type: Order // user: Admin`
+        const multi1 = buildLineAnnotation(text1, doc1.nodesByLine.get(0), lookupByPath, { maxLength: 50 });
+        assert.strictEqual(multi1, '// type: Order // user: Admin');
+
+        // Reversed key order -> `// user: Guest // type: Refund`
+        const multi2 = buildLineAnnotation(text2, doc2.nodesByLine.get(0), lookupByPath, { maxLength: 50 });
+        assert.strictEqual(multi2, '// user: Guest // type: Refund');
+
+        // Array of enums on one line -> stays clean without numeric indices: `// Read // Write`
+        const arrLine = buildLineAnnotation(textArr, docArr.nodesByLine.get(0), lookupByPath, { maxLength: 50 });
+        assert.strictEqual(arrLine, '// Read // Write');
     });
 
     await test('buildLineAnnotation ignores minified lines exceeding MAX_ANNOTATED_LINE_LENGTH', () => {

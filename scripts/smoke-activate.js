@@ -313,7 +313,7 @@ async function run() {
         const jsonDecs = appliedDecorations.get(jsonDoc.uri.toString()) || [];
         assert.strictEqual(jsonDecs.length, 2, 'Expected 2 annotated lines in orders.json');
         assert.strictEqual(jsonDecs[0].renderOptions.after.contentText, '// Pending');
-        assert.strictEqual(jsonDecs[1].renderOptions.after.contentText, '// Paid // Administrator');
+        assert.strictEqual(jsonDecs[1].renderOptions.after.contentText, '// status: Paid // role: Administrator');
         console.log('  ✓ JSON inline decorations verified (precedence + multi-enum line)');
 
         // 3. Verify YAML inline decorations.
@@ -328,7 +328,7 @@ async function run() {
         const gitDiffDecs = appliedDecorations.get(gitDiffDoc.uri.toString()) || [];
         assert.strictEqual(gitDiffDecs.length, 2, 'Expected 2 annotated lines in Git Diff left pane');
         assert.strictEqual(gitDiffDecs[0].renderOptions.after.contentText, '// Pending');
-        assert.strictEqual(gitDiffDecs[1].renderOptions.after.contentText, '// Paid // Administrator');
+        assert.strictEqual(gitDiffDecs[1].renderOptions.after.contentText, '// status: Paid // role: Administrator');
 
         const gitDiffHover = hoverProviders[0].provideHover(gitDiffDoc, new Position(1, 12));
         assert.ok(gitDiffHover && gitDiffHover.contents.value.includes('Pending'));

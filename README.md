@@ -8,7 +8,7 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
 
 ## Features
 
-- **Inline faded meanings:** Displays `// Pending` at the end of matching lines (and `// Paid // Administrator` when multiple enums appear on the same line). Minified lines are automatically ignored.
+- **Inline faded meanings:** Displays `// Pending` at the end of single-enum lines and automatically includes keys (`// status: Paid // role: Administrator`) when multiple enum keys appear on the same line. Minified lines are automatically ignored.
 - **JSON, JSONC & YAML support:** Works seamlessly across `.json`, `.jsonc`, `.yaml`, and `.yml` files.
 - **Enum autocomplete:** Suggests defined enum values at mapped paths, searchable by both raw value and human-readable meaning.
 - **Hover & Go to Definition:** Hover any mapped enum value to inspect its full meaning, matched rule, config scope, and jump straight to its definition.
@@ -56,7 +56,7 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
 {
   "status": 1,                                 // Pending
   "orders": [
-    { "id": 1001, "status": 2, "role": "ADM" } // Paid // Administrator
+    { "id": 1001, "status": 2, "role": "ADM" } // status: Paid // role: Administrator
   ]
 }
 ```

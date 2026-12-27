@@ -33,6 +33,11 @@ export function inlineItemFormat(): string {
     return typeof val === 'string' && val.length > 0 ? val : '// {meaning}';
 }
 
+export function inlineMultiItemFormat(): string {
+    const val = cfg().get<string>('inline.multiItemFormat', '// {key}: {meaning}');
+    return typeof val === 'string' && val.length > 0 ? val : '// {key}: {meaning}';
+}
+
 export function inlineSeparator(): string {
     const val = cfg().get<string>('inline.separator', ' ');
     return typeof val === 'string' ? val : ' ';

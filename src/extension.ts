@@ -20,6 +20,7 @@ import {
     inlineItemFormat,
     inlineMaxLength,
     inlineMaxPerLine,
+    inlineMultiItemFormat,
     inlineSeparator,
     toDocumentRelativePath,
     toggleInline,
@@ -82,6 +83,7 @@ export function activate(context: vscode.ExtensionContext): void {
         enabled: inlineEnabled,
         options: () => ({
             itemFormat: inlineItemFormat(),
+            multiItemFormat: inlineMultiItemFormat(),
             separator: inlineSeparator(),
             deduplicateOnLine: inlineDeduplicateOnLine(),
             maxPerLine: inlineMaxPerLine(),
