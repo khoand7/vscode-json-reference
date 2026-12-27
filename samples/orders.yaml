@@ -7,3 +7,4 @@ orders:
     status: 3
     role: EDT
 permissions: [1, 2]
+operation: [true, false, true, false]

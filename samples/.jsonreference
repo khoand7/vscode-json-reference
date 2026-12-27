@@ -16,6 +16,12 @@
       "1": "Read",
       "2": "Write",
       "3": "Delete"
+    },
+    "Operation": {
+      "0": "Clamp",
+      "1": "UnClamp",
+      "2": "Blow",
+      "3": "Move"
     }
   },
   "mappings": [
@@ -25,7 +31,8 @@
         "$.status": "OrderStatus",
         "$.orders[*].status": "OrderStatus",
         "$.orders[*].role": "UserRole",
-        "$.permissions[*]": "Permission"
+        "$.permissions[*]": "Permission",
+        "$.operation[*]": { "enum": "Operation", "by": "index" }
       }
     }
   ]

@@ -84,7 +84,7 @@ export class EnumCompletionProvider implements vscode.CompletionItemProvider {
         const relPath = toDocumentRelativePath(document);
 
         const mapping = registry.resolveMapping(relPath, ctx.path);
-        if (!mapping) {
+        if (!mapping || mapping.lookupBy === 'index') {
             return undefined;
         }
 

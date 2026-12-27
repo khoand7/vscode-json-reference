@@ -79,23 +79,36 @@ Displayed as faded italic text (`editorCodeLens.foreground`) at the end of the l
   ```yaml
   status: 1                                    // Pending
   ```
-- **Multiple enums on the same line:**
+- **Multiple enums with distinct keys on the same line** (automatically includes key names for clarity):
   ```json
-  { "status": 1, "role": "ADM" },              // Pending // Administrator
+  { "status": 1, "role": "ADM" },              // status: Pending // role: Administrator
+  ```
+- **Value-based enum array:**
+  ```json
   "permissions": [1, 2],                       // Read // Write
   ```
   ```yaml
   permissions: [1, 2]                          // Read // Write
   ```
+- **Index-based array (`{ "enum": "Operation", "by": "index" }`):**
+  ```json
+  "operation": [true, false, true, false]      // Clamp: true // UnClamp: false // Blow: true // Move: false
+  ```
+  ```yaml
+  operation: [true, false, true, false]        // Clamp: true // UnClamp: false // Blow: true // Move: false
+  ```
 
 **Display rules:**
 - Annotations appear in left-to-right order of the matched values on that line.
-- Default per-item format: `// {meaning}` (customizable via `jsonReference.inline.itemFormat`, e.g. `// "{value}": "{meaning}"`), joined by `jsonReference.inline.separator` (default `" "`).
-- Duplicate `(enumName, value)` pairs on the same line are deduplicated by default (`jsonReference.inline.deduplicateOnLine: true`).
+- Default formats (all customizable via settings):
+  - Single-enum line or value-based array: `// {meaning}` (`jsonReference.inline.itemFormat`)
+  - Multi-key line (≥ 2 distinct object keys): `// {key}: {meaning}` (`jsonReference.inline.multiItemFormat`)
+  - Index-based array (`by: "index"`): `// {meaning}: {value}` (`jsonReference.inline.indexItemFormat`)
+- Duplicate annotations on the same line are deduplicated by default (`jsonReference.inline.deduplicateOnLine: true`), keyed by `(key, enum, value)` for value-based rules and `(enum, index)` for index-based arrays.
 - If a line contains more than `maxPerLine` (default `4`) matches, append `(+N more)`.
 - **Minified lines are ignored:** Lines exceeding `MAX_ANNOTATED_LINE_LENGTH` (default `2000` characters) or detected as minified single-line payloads are automatically skipped.
 - Values on a mapped path that are **not found** in the enum dictionary are silently skipped by default.
-- Configuration files themselves (`.vscode/json-reference.json`, `.jsonreference`, `~/.jsonreference`) are never annotated.
+- Configuration files themselves (`.vscode/json-reference.json`, `.jsonreference`, `~/.jsonreference`) are never annotated, including in VS Code Diff Editors.
 
 ---
 

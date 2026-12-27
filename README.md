@@ -1,6 +1,6 @@
 # JSON Reference
 
-Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files into human-readable meanings — **inline**, on **hover**, and via **autocomplete** — without modifying your data files.
+Turn cryptic numeric codes, enum values, and index-based arrays in your JSON, JSONC, and YAML files into human-readable meanings — **inline**, on **hover**, via **autocomplete**, and across **VS Code Diff views** — without modifying your data files.
 
 ![JSON Reference demo](images/demo.gif)
 
@@ -8,10 +8,15 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
 
 ## Features
 
-- **Inline faded meanings:** Displays `// Pending` at the end of single-enum lines and automatically includes keys (`// status: Paid // role: Administrator`) when multiple enum keys appear on the same line. Minified lines are automatically ignored.
-- **JSON, JSONC & YAML support:** Works seamlessly across `.json`, `.jsonc`, `.yaml`, and `.yml` files.
+- **Smart inline meanings:**
+  - Single-enum line: `// Pending`
+  - Multi-key line: automatically includes keys (`// status: Paid // role: Administrator`) so values stay unambiguous regardless of key order
+  - Value-based enum array: `// Read // Write`
+  - Index-based array (`by: "index"`): `// Clamp: true // UnClamp: false // Blow: true // Move: false`
+  - Minified lines (> 2000 chars) are automatically ignored.
+- **JSON, JSONC & YAML support:** Works seamlessly across `.json`, `.jsonc`, `.yaml`, `.yml`, and both panes of VS Code **Diff Editors** (e.g. Git Diff).
 - **Enum autocomplete:** Suggests defined enum values at mapped paths, searchable by both raw value and human-readable meaning.
-- **Hover & Go to Definition:** Hover any mapped enum value to inspect its full meaning, matched rule, config scope, and jump straight to its definition.
+- **Hover & Go to Definition:** Hover any mapped enum value or index-based array item to inspect its full meaning, matched rule, config scope, and jump straight to its definition.
 - **1-click Path Binding:** Right-click any value and run **JSON Reference: Bind Current Path to Enum…** to generate `$.orders[*].status` / `$..status` rules automatically.
 - **Project & Global scopes:** Share `.jsonreference` in Git with your team, override locally with `.vscode/json-reference.json`, and keep personal/cross-project enums in `~/.jsonreference`.
 
@@ -29,12 +34,19 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
       "0": "Draft",
       "1": "Pending",
       "2": "Paid",
-      "3": "Cancelled"
+      "3": "Shipped",
+      "4": "Cancelled"
     },
     "UserRole": {
       "ADM": "Administrator",
       "EDT": "Editor",
       "VWR": "Viewer"
+    },
+    "Operation": {
+      "0": "Clamp",
+      "1": "UnClamp",
+      "2": "Blow",
+      "3": "Move"
     }
   },
   "mappings": [
@@ -43,7 +55,8 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
       "paths": {
         "$.status": "OrderStatus",
         "$.orders[*].status": "OrderStatus",
-        "$.orders[*].role": "UserRole"
+        "$.orders[*].role": "UserRole",
+        "$.operation[*]": { "enum": "Operation", "by": "index" }
       }
     }
   ]
@@ -57,9 +70,38 @@ Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files i
   "status": 1,                                 // Pending
   "orders": [
     { "id": 1001, "status": 2, "role": "ADM" } // status: Paid // role: Administrator
+  ],
+  "operation": [true, false, true, false]      // Clamp: true // UnClamp: false // Blow: true // Move: false
+}
+```
+
+---
+
+## Index-Based Arrays (`by: "index"`)
+
+For arrays where each **0-based position** represents a named flag or parameter (such as `[true, false, true, false]` or `[100, 200, 50]`), map the array path using `{ "enum": "<EnumName>", "by": "index" }`:
+
+```jsonc
+{
+  "enums": {
+    "Operation": {
+      "0": "Clamp",
+      "1": "UnClamp",
+      "2": "Blow",
+      "3": "Move"
+    }
+  },
+  "mappings": [
+    {
+      "paths": {
+        "$.operation[*]": { "enum": "Operation", "by": "index" }
+      }
+    }
   ]
 }
 ```
+
+Each element is annotated with `// {meaning}: {value}` by default (customizable via `jsonReference.inline.indexItemFormat`).
 
 ---
 
@@ -82,7 +124,7 @@ Configuration files are merged from lowest to highest priority (key-level merge 
 | `$.orders[*].status` | Wildcard for any array element | `orders[0].status`, `orders[5].status` |
 | `$.regions.*.status` | Wildcard for any single-level object key | `regions.vn.status` |
 | `$..status` | Recursive match at any depth | `$.status`, `$.a.b[0].status` |
-| `$.permissions[*]` | Each item in an array | `permissions: [1, 2]` |
+| `$.permissions[*]` | Each item in an array (value-based or `by: "index"`) | `permissions: [1, 2]`, `operation: [true, false]` |
 
 ---
 

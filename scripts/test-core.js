@@ -266,6 +266,68 @@ permissions: [1, 2]
         assert.strictEqual(arrLine, '// Read // Write');
     });
 
+    await test('EnumRegistry + buildLineAnnotation support index-based arrays (by: "index")', () => {
+        const cfgText = `{
+            "enums": {
+                "Operation": { "0": "Clamp", "1": "UnClamp", "2": "Blow", "3": "Move" }
+            },
+            "mappings": [
+                {
+                    "fileMatch": ["**/*.{json,yaml}"],
+                    "paths": {
+                        "$.operation[*]": { "enum": "Operation", "by": "index" }
+                    }
+                }
+            ]
+        }`;
+        const reg = new EnumRegistry([
+            { filePath: '/ws/.jsonreference', scope: 'project-root', priority: 20, text: cfgText },
+        ]);
+
+        const jsonLine = `  "operation": [true, false, true, false]`;
+        const jsonDoc = parseStructuredDocument(`{\n${jsonLine}\n}`, 'json');
+        const jsonOut = buildLineAnnotation(
+            jsonLine,
+            jsonDoc.nodesByLine.get(1),
+            n => {
+                const hit = reg.lookupValue('machine.json', n.path, n.valueKey);
+                return hit
+                    ? {
+                          enumName: hit.enumName,
+                          valueKey: hit.valueKey,
+                          meaning: hit.meaning,
+                          lookupBy: hit.lookupBy,
+                          lookupKey: hit.lookupKey,
+                      }
+                    : undefined;
+            },
+            { maxLength: 50 }
+        );
+        assert.strictEqual(jsonOut, '// Clamp: true // UnClamp: false // Blow: true // Move: false');
+
+        // Verify YAML index-based array produces the exact same inline annotation.
+        const yamlLine = `operation: [true, false, true, false]`;
+        const yamlDoc = parseStructuredDocument(yamlLine, 'yaml');
+        const yamlOut = buildLineAnnotation(
+            yamlLine,
+            yamlDoc.nodesByLine.get(0),
+            n => {
+                const hit = reg.lookupValue('machine.yaml', n.path, n.valueKey);
+                return hit
+                    ? {
+                          enumName: hit.enumName,
+                          valueKey: hit.valueKey,
+                          meaning: hit.meaning,
+                          lookupBy: hit.lookupBy,
+                          lookupKey: hit.lookupKey,
+                      }
+                    : undefined;
+            },
+            { maxLength: 50 }
+        );
+        assert.strictEqual(yamlOut, '// Clamp: true // UnClamp: false // Blow: true // Move: false');
+    });
+
     await test('buildLineAnnotation ignores minified lines exceeding MAX_ANNOTATED_LINE_LENGTH', () => {
         const longLine = '{"status":1,' + '"a":1,'.repeat(400) + '"end":1}';
         assert.ok(longLine.length > MAX_ANNOTATED_LINE_LENGTH);

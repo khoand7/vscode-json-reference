@@ -27,6 +27,7 @@ async function run() {
                 enums: {
                     OrderStatus: { '1': 'Root Pending', '2': 'Paid' },
                     UserRole: { ADM: 'Administrator', VWR: 'Viewer' },
+                    Operation: { '0': 'Clamp', '1': 'UnClamp', '2': 'Blow', '3': 'Move' },
                 },
                 mappings: [
                     {
@@ -35,6 +36,7 @@ async function run() {
                             '$.status': 'OrderStatus',
                             '$.orders[*].status': 'OrderStatus',
                             '$.orders[*].role': 'UserRole',
+                            '$.operation[*]': { enum: 'Operation', by: 'index' },
                         },
                     },
                 ],
@@ -168,8 +170,8 @@ async function run() {
         };
     }
 
-    const jsonText = `{\n  "status": 1,\n  "orders": [\n    { "status": 2, "role": "ADM" }\n  ]\n}`;
-    const yamlText = `status: 1\norders:\n  - status: 2\n    role: ADM\n`;
+    const jsonText = `{\n  "status": 1,\n  "orders": [\n    { "status": 2, "role": "ADM" }\n  ],\n  "operation": [true, false, true, false]\n}`;
+    const yamlText = `status: 1\norders:\n  - status: 2\n    role: ADM\noperation: [true, false, true, false]\n`;
 
     const jsonDoc = makeDoc(path.join(tmpRoot, 'orders.json'), 'json', jsonText);
     const yamlDoc = makeDoc(path.join(tmpRoot, 'orders.yaml'), 'yaml', yamlText);
@@ -309,26 +311,38 @@ async function run() {
         }
         console.log('  ✓ All 8 commands registered');
 
-        // 2. Verify JSON inline decorations (including .vscode/json-reference.json precedence & multi-enum line).
+        // 2. Verify JSON inline decorations (including .vscode/json-reference.json precedence, multi-key, & index-based array).
         const jsonDecs = appliedDecorations.get(jsonDoc.uri.toString()) || [];
-        assert.strictEqual(jsonDecs.length, 2, 'Expected 2 annotated lines in orders.json');
+        assert.strictEqual(jsonDecs.length, 3, 'Expected 3 annotated lines in orders.json');
         assert.strictEqual(jsonDecs[0].renderOptions.after.contentText, '// Pending');
         assert.strictEqual(jsonDecs[1].renderOptions.after.contentText, '// status: Paid // role: Administrator');
-        console.log('  ✓ JSON inline decorations verified (precedence + multi-enum line)');
+        assert.strictEqual(
+            jsonDecs[2].renderOptions.after.contentText,
+            '// Clamp: true // UnClamp: false // Blow: true // Move: false'
+        );
+        console.log('  ✓ JSON inline decorations verified (precedence + multi-key + index-based array)');
 
         // 3. Verify YAML inline decorations.
         const yamlDecs = appliedDecorations.get(yamlDoc.uri.toString()) || [];
-        assert.strictEqual(yamlDecs.length, 3, 'Expected 3 annotated lines in orders.yaml');
+        assert.strictEqual(yamlDecs.length, 4, 'Expected 4 annotated lines in orders.yaml');
         assert.strictEqual(yamlDecs[0].renderOptions.after.contentText, '// Pending');
         assert.strictEqual(yamlDecs[1].renderOptions.after.contentText, '// Paid');
         assert.strictEqual(yamlDecs[2].renderOptions.after.contentText, '// Administrator');
+        assert.strictEqual(
+            yamlDecs[3].renderOptions.after.contentText,
+            '// Clamp: true // UnClamp: false // Blow: true // Move: false'
+        );
         console.log('  ✓ YAML inline decorations verified');
 
         // 4. Verify Git Diff Editor (left pane with `git:` URI scheme) inline, hover, and skipped config.
         const gitDiffDecs = appliedDecorations.get(gitDiffDoc.uri.toString()) || [];
-        assert.strictEqual(gitDiffDecs.length, 2, 'Expected 2 annotated lines in Git Diff left pane');
+        assert.strictEqual(gitDiffDecs.length, 3, 'Expected 3 annotated lines in Git Diff left pane');
         assert.strictEqual(gitDiffDecs[0].renderOptions.after.contentText, '// Pending');
         assert.strictEqual(gitDiffDecs[1].renderOptions.after.contentText, '// status: Paid // role: Administrator');
+        assert.strictEqual(
+            gitDiffDecs[2].renderOptions.after.contentText,
+            '// Clamp: true // UnClamp: false // Blow: true // Move: false'
+        );
 
         const gitDiffHover = hoverProviders[0].provideHover(gitDiffDoc, new Position(1, 12));
         assert.ok(gitDiffHover && gitDiffHover.contents.value.includes('Pending'));
@@ -337,19 +351,28 @@ async function run() {
         assert.strictEqual(gitDiffConfigDecs.length, 0, 'Config file in Git Diff left pane should be skipped');
         console.log('  ✓ Git Diff Editor (left pane) inline, hover, and config skip verified');
 
-        // 5. Verify HoverProvider.
+        // 5. Verify HoverProvider (value-based and index-based).
         const hover = hoverProviders[0].provideHover(jsonDoc, new Position(1, 12));
         assert.ok(hover, 'Hover should return a tooltip for status: 1');
         assert.ok(hover.contents.value.includes('OrderStatus'));
         assert.ok(hover.contents.value.includes('Pending'));
         assert.ok(hover.contents.value.includes('Open Definition'));
-        console.log('  ✓ Hover provider verified');
 
-        // 6. Verify CompletionItemProvider on JSON & YAML.
+        const idxHover = hoverProviders[0].provideHover(jsonDoc, new Position(5, 29)); // `true` at index 2 (Blow)
+        assert.ok(idxHover, 'Hover should return a tooltip for operation[2]');
+        assert.ok(idxHover.contents.value.includes('Operation'));
+        assert.ok(idxHover.contents.value.includes('[2]'));
+        assert.ok(idxHover.contents.value.includes('Blow'));
+        console.log('  ✓ Hover provider verified (value-based + index-based)');
+
+        // 6. Verify CompletionItemProvider on JSON & YAML (and skip on index-based array).
         const jsonItems = completionProviders[0].provideCompletionItems(jsonDoc, new Position(1, 12));
         assert.ok(Array.isArray(jsonItems) && jsonItems.length === 2);
         assert.strictEqual(jsonItems[0].insertText, '1');
         assert.strictEqual(jsonItems[1].insertText, '2');
+
+        const idxItems = completionProviders[0].provideCompletionItems(jsonDoc, new Position(5, 29));
+        assert.strictEqual(idxItems, undefined, 'Index-based array should not suggest index keys as values');
 
         const yamlItems = completionProviders[0].provideCompletionItems(yamlDoc, new Position(0, 8));
         assert.ok(Array.isArray(yamlItems) && yamlItems.length === 2);

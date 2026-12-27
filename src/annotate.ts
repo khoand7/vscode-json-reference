@@ -10,7 +10,7 @@ export const MAX_ANNOTATED_LINE_LENGTH = 2000;
 
 export interface LineAnnotationOptions {
     /**
-     * Format template for single-enum lines and array-of-enum lines.
+     * Format template for single-enum lines and value-based array-of-enum lines.
      * Placeholders: `{meaning}`, `{value}`, `{enum}`, `{key}`. Default: `// {meaning}`.
      */
     itemFormat?: string;
@@ -20,13 +20,18 @@ export interface LineAnnotationOptions {
      * Placeholders: `{key}`, `{meaning}`, `{value}`, `{enum}`. Default: `// {key}: {meaning}`.
      */
     multiItemFormat?: string;
+    /**
+     * Format template used for index-based array rules (`{ "enum": "...", "by": "index" }`).
+     * Placeholders: `{meaning}`, `{value}`, `{index}`, `{enum}`, `{key}`. Default: `// {meaning}: {value}`.
+     */
+    indexItemFormat?: string;
     /** Separator between multiple annotations on the same line. Default: `" "`. */
     separator?: string;
     /** Maximum character length of each meaning before truncation. Default: `50`. */
     maxLength: number;
     /** Maximum number of annotations displayed per line. Default: `4`. */
     maxPerLine?: number;
-    /** Skip duplicate `(key, enumName, valueKey)` tuples on the same line. Default: `true`. */
+    /** Skip duplicate annotations on the same line. Default: `true`. */
     deduplicateOnLine?: boolean;
 }
 
@@ -34,6 +39,10 @@ export interface EnumLookupHit {
     enumName: string;
     valueKey: string;
     meaning: string;
+    /** Lookup mode: `'value'` (default) or `'index'` for index-based arrays. */
+    lookupBy?: 'value' | 'index';
+    /** Key used for lookup (array index string when `lookupBy === 'index'`, else `valueKey`). */
+    lookupKey?: string;
     /** Immediate object property key for this value, if not an array element. */
     key?: string;
 }
@@ -57,11 +66,12 @@ export function isMinifiedLine(lineText: string, maxLineLength = MAX_ANNOTATED_L
 /**
  * Builds the end-of-line inline annotation text for a single line.
  *
- * Examples with defaults (`itemFormat = "// {meaning}"`, `multiItemFormat = "// {key}: {meaning}"`):
+ * Examples with defaults:
  *   - 1 enum on line              -> `// Pending`
  *   - 2+ enums with distinct keys -> `// type: Order // user: Admin`
- *   - 2+ enums in a single array  -> `// Read // Write`
- *   - > maxPerLine                -> `// type: Order // user: Admin (+2 more)`
+ *   - Value-based enum array      -> `// Read // Write`
+ *   - Index-based enum array      -> `// Clamp: true // UnClamp: false // Blow: true // Move: false`
+ *   - > maxPerLine                -> `// ... (+2 more)`
  *
  * Returns `undefined` when the line is minified or has no matching enum values.
  */
@@ -77,12 +87,13 @@ export function buildLineAnnotation(
 
     const itemFormat = opts.itemFormat ?? '// {meaning}';
     const multiItemFormat = opts.multiItemFormat ?? '// {key}: {meaning}';
+    const indexItemFormat = opts.indexItemFormat ?? '// {meaning}: {value}';
     const separator = opts.separator ?? ' ';
     const maxPerLine = opts.maxPerLine ?? 4;
     const deduplicate = opts.deduplicateOnLine ?? true;
 
     const seen = new Set<string>();
-    const collected: Array<EnumLookupHit & { cleanMeaning: string }> = [];
+    const collected: Array<EnumLookupHit & { cleanMeaning: string; indexKey: string }> = [];
 
     for (const node of lineNodes) {
         const hit = lookup(node);
@@ -91,8 +102,16 @@ export function buildLineAnnotation(
         }
         const lastSeg = node.path.length > 0 ? node.path[node.path.length - 1] : undefined;
         const key = hit.key ?? (typeof lastSeg === 'string' ? lastSeg : undefined);
+        const indexKey =
+            hit.lookupBy === 'index'
+                ? hit.lookupKey ?? (typeof lastSeg === 'number' ? String(lastSeg) : '')
+                : '';
 
-        const dedupeKey = `${key ?? ''}\0${hit.enumName}\0${hit.valueKey}`;
+        // Include indexKey for index-based arrays so `[true, false, true]` never deduplicates distinct indices.
+        const dedupeKey =
+            hit.lookupBy === 'index'
+                ? `idx\0${hit.enumName}\0${indexKey}`
+                : `${key ?? ''}\0${hit.enumName}\0${hit.valueKey}`;
         if (deduplicate && seen.has(dedupeKey)) {
             continue;
         }
@@ -103,17 +122,17 @@ export function buildLineAnnotation(
             continue;
         }
 
-        collected.push({ ...hit, key, cleanMeaning });
+        collected.push({ ...hit, key, indexKey, cleanMeaning });
     }
 
     if (collected.length === 0) {
         return undefined;
     }
 
-    // Use `multiItemFormat` when the line has 2+ matched enums across distinct object keys.
+    // Use `multiItemFormat` when the line has 2+ matched value-based enums across distinct object keys.
     const distinctKeys = new Set<string>();
     for (const item of collected) {
-        if (item.key) {
+        if (item.lookupBy !== 'index' && item.key) {
             distinctKeys.add(item.key);
         }
     }
@@ -128,9 +147,16 @@ export function buildLineAnnotation(
             continue;
         }
         const truncatedMeaning = truncate(item.cleanMeaning, opts.maxLength);
-        const template = useMultiKeyFormat && item.key ? multiItemFormat : itemFormat;
+        const template =
+            item.lookupBy === 'index'
+                ? indexItemFormat
+                : useMultiKeyFormat && item.key
+                  ? multiItemFormat
+                  : itemFormat;
+
         const formatted = template
             .replace(/\{key\}/g, item.key ?? '')
+            .replace(/\{index\}/g, item.indexKey)
             .replace(/\{meaning\}/g, truncatedMeaning)
             .replace(/\{value\}/g, item.valueKey)
             .replace(/\{enum\}/g, item.enumName);

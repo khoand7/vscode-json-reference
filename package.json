@@ -142,6 +142,11 @@
           "default": "// {key}: {meaning}",
           "markdownDescription": "Format template used when a single line contains 2 or more enum values with distinct object keys (e.g. `{\"type\": 1, \"user\": 1}` -> `// type: Order // user: Admin`). Supported placeholders: `{key}`, `{meaning}`, `{value}`, `{enum}`."
         },
+        "jsonReference.inline.indexItemFormat": {
+          "type": "string",
+          "default": "// {meaning}: {value}",
+          "markdownDescription": "Format template used for index-based array rules (`{ \"enum\": \"...\", \"by\": \"index\" }`, e.g. `[true, false]` -> `// Clamp: true // UnClamp: false`). Supported placeholders: `{meaning}`, `{value}`, `{index}`, `{enum}`, `{key}`."
+        },
         "jsonReference.inline.separator": {
           "type": "string",
           "default": " ",

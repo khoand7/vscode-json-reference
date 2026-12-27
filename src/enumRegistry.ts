@@ -23,6 +23,9 @@ import {
 
 export type ConfigScope = 'custom' | 'project-vscode' | 'project-root' | 'global';
 
+/** Whether an enum rule looks up by the scalar's value or by its array index. */
+export type EnumLookupMode = 'value' | 'index';
+
 export interface DefinitionLocation {
     filePath: string;
     /** 0-indexed line number in `filePath`. */
@@ -44,9 +47,11 @@ export interface EnumDefinition {
     location: DefinitionLocation;
 }
 
+export type RawPathTarget = string | { enum: string; by?: EnumLookupMode };
+
 export interface RawMappingRule {
     fileMatch?: string | string[];
-    paths: Record<string, string>;
+    paths: Record<string, RawPathTarget>;
 }
 
 export interface RawConfigDocument {
@@ -70,10 +75,12 @@ export interface CompiledMappingRule {
     fileMatchers: Array<{ raw: string; regex: RegExp; specificity: number }>;
     pathPattern: CompiledPathPattern;
     enumName: string;
+    lookupBy: EnumLookupMode;
 }
 
 export interface ResolvedMapping {
     enumName: string;
+    lookupBy: EnumLookupMode;
     pattern: string;
     scope: ConfigScope;
     configPath: string;
@@ -81,6 +88,9 @@ export interface ResolvedMapping {
 }
 
 export interface ResolvedEnumMatch extends ResolvedMapping {
+    /** Key used to look up the enum entry (scalar value when `by: 'value'`, array index when `by: 'index'`). */
+    lookupKey: string;
+    /** Stringified scalar value in the document (e.g. `"1"`, `"true"`, `"ADM"`). */
     valueKey: string;
     meaning: string;
     definitionLocation: DefinitionLocation;
@@ -219,7 +229,30 @@ export function parseConfigLayer(layer: ConfigLayerInput): ParseConfigLayerResul
                     continue;
                 }
                 const rawPath = String(pProp.children[0].value ?? '').trim();
-                const enumName = String(pProp.children[1].value ?? '').trim();
+                const targetNode = pProp.children[1];
+                let enumName = '';
+                let lookupBy: EnumLookupMode = 'value';
+
+                if (targetNode.type === 'string' && typeof targetNode.value === 'string') {
+                    enumName = targetNode.value.trim();
+                } else if (targetNode.type === 'object' && targetNode.children) {
+                    const enumProp = findPropertyNode(targetNode, 'enum');
+                    const byProp = findPropertyNode(targetNode, 'by');
+                    if (enumProp?.children?.[1]?.type === 'string') {
+                        enumName = String(enumProp.children[1].value ?? '').trim();
+                    }
+                    if (byProp?.children?.[1]?.type === 'string') {
+                        const rawBy = String(byProp.children[1].value ?? '').trim();
+                        if (rawBy === 'index' || rawBy === 'value') {
+                            lookupBy = rawBy;
+                        } else {
+                            warnings.push(
+                                `Unknown "by" mode "${rawBy}" for path "${rawPath}" in ${layer.filePath}; expected "value" or "index".`
+                            );
+                        }
+                    }
+                }
+
                 if (!rawPath || !enumName) {
                     continue;
                 }
@@ -235,6 +268,7 @@ export function parseConfigLayer(layer: ConfigLayerInput): ParseConfigLayerResul
                     fileMatchers: compiledGlobs,
                     pathPattern: compiledPath,
                     enumName,
+                    lookupBy,
                 });
             }
         }
@@ -370,6 +404,7 @@ export class EnumRegistry {
         const enumDef = this.enums.get(bestRule.enumName)!;
         return {
             enumName: bestRule.enumName,
+            lookupBy: bestRule.lookupBy,
             pattern: bestRule.pathPattern.raw,
             scope: bestRule.scope,
             configPath: bestRule.configPath,
@@ -378,8 +413,9 @@ export class EnumRegistry {
     }
 
     /**
-     * Resolves both the mapping and the specific enum value meaning.
-     * Returns `undefined` if the path is unmapped or the value is not in the enum.
+     * Resolves both the mapping and the specific enum entry meaning.
+     * For `by: "value"`, looks up `valueKey`; for `by: "index"`, looks up the element's array index.
+     * Returns `undefined` if the path is unmapped or the key is not in the enum.
      */
     lookupValue(
         relativeFilePath: string,
@@ -390,13 +426,24 @@ export class EnumRegistry {
         if (!mapping) {
             return undefined;
         }
-        const entry = mapping.enumDef.entries.get(valueKey);
+
+        let lookupKey = valueKey;
+        if (mapping.lookupBy === 'index') {
+            const lastSeg = path.length > 0 ? path[path.length - 1] : undefined;
+            if (typeof lastSeg !== 'number') {
+                return undefined;
+            }
+            lookupKey = String(lastSeg);
+        }
+
+        const entry = mapping.enumDef.entries.get(lookupKey);
         if (!entry) {
             return undefined;
         }
         return {
             ...mapping,
-            valueKey: entry.valueKey,
+            lookupKey,
+            valueKey,
             meaning: entry.meaning,
             definitionLocation: entry.location,
         };

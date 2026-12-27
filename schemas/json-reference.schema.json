@@ -38,9 +38,30 @@
           },
           "paths": {
             "type": "object",
-            "description": "Map from path pattern (e.g. `$.status`, `$.items[*].status`, `$..role`) to enum name defined in `enums`.",
+            "description": "Map from path pattern (e.g. `$.status`, `$.items[*].status`, `$..role`) to an enum name or a `{ \"enum\": \"...\", \"by\": \"index\" | \"value\" }` rule object.",
             "additionalProperties": {
-              "type": "string"
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "required": ["enum"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "enum": {
+                      "type": "string",
+                      "description": "Name of the enum defined in `enums`."
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": ["value", "index"],
+                      "default": "value",
+                      "description": "Lookup mode: `value` matches the scalar value (default); `index` matches the array element's 0-based index."
+                    }
+                  }
+                }
+              ]
             }
           }
         }

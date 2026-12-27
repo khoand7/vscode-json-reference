@@ -150,7 +150,13 @@ export class InlineDecorator implements vscode.Disposable {
                 node => {
                     const hit = registry.lookupValue(relPath, node.path, node.valueKey);
                     return hit
-                        ? { enumName: hit.enumName, valueKey: hit.valueKey, meaning: hit.meaning }
+                        ? {
+                              enumName: hit.enumName,
+                              valueKey: hit.valueKey,
+                              meaning: hit.meaning,
+                              lookupBy: hit.lookupBy,
+                              lookupKey: hit.lookupKey,
+                          }
                         : undefined;
                 },
                 opts

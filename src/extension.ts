@@ -17,6 +17,7 @@ import {
     globalConfigPath,
     inlineDeduplicateOnLine,
     inlineEnabled,
+    inlineIndexItemFormat,
     inlineItemFormat,
     inlineMaxLength,
     inlineMaxPerLine,
@@ -84,6 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
         options: () => ({
             itemFormat: inlineItemFormat(),
             multiItemFormat: inlineMultiItemFormat(),
+            indexItemFormat: inlineIndexItemFormat(),
             separator: inlineSeparator(),
             deduplicateOnLine: inlineDeduplicateOnLine(),
             maxPerLine: inlineMaxPerLine(),

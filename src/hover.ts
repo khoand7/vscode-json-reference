@@ -65,8 +65,13 @@ export class EnumHoverProvider implements vscode.HoverProvider {
         const md = new vscode.MarkdownString();
         md.isTrusted = true;
 
-        md.appendMarkdown(`**${match.enumName}** \`${match.valueKey}\`\n\n`);
-        md.appendMarkdown(`${match.meaning}\n\n`);
+        if (match.lookupBy === 'index') {
+            md.appendMarkdown(`**${match.enumName}** \`[${match.lookupKey}]\`\n\n`);
+            md.appendMarkdown(`**${match.meaning}**: \`${match.valueKey}\`\n\n`);
+        } else {
+            md.appendMarkdown(`**${match.enumName}** \`${match.valueKey}\`\n\n`);
+            md.appendMarkdown(`${match.meaning}\n\n`);
+        }
         md.appendMarkdown(`---\n\n`);
 
         const args = encodeURIComponent(
@@ -77,9 +82,10 @@ export class EnumHoverProvider implements vscode.HoverProvider {
             match.definitionLocation.scope,
             match.definitionLocation.filePath
         );
+        const modeSuffix = match.lookupBy === 'index' ? ' (by index)' : '';
 
         md.appendMarkdown(
-            `Rule: \`${match.pattern}\` · ${scopeLabel} · [Open Definition](${openCmd})`
+            `Rule: \`${match.pattern}\`${modeSuffix} · ${scopeLabel} · [Open Definition](${openCmd})`
         );
 
         const range = new vscode.Range(

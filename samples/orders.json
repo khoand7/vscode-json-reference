@@ -4,5 +4,6 @@
     { "id": 1001, "status": 2, "role": "ADM" },
     { "id": 1002, "status": 3, "role": "EDT" }
   ],
-  "permissions": [1, 2]
+  "permissions": [1, 2],
+  "operation": [true, false, true, false]
 }
