@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "khoand7",
   "license": "MIT",
+  "icon": "images/icon.png",
   "galleryBanner": {
     "color": "#0F172A",
     "theme": "dark"
