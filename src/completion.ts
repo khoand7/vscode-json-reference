@@ -6,7 +6,7 @@
 
 import * as vscode from 'vscode';
 
-import { completionEnabled, toRelativeFilePath } from './config';
+import { completionEnabled, extractDocumentFsPath, toDocumentRelativePath } from './config';
 import { DocumentAstCache } from './documentCache';
 import { EnumRegistry } from './enumRegistry';
 import { SupportedLanguage, getCursorContext, isSupportedLanguage } from './parsers';
@@ -63,7 +63,8 @@ export class EnumCompletionProvider implements vscode.CompletionItemProvider {
         if (!completionEnabled() || !isSupportedLanguage(document.languageId)) {
             return undefined;
         }
-        if (document.uri.scheme === 'file' && this.isSkippedFile(document.uri.fsPath)) {
+        const docFsPath = extractDocumentFsPath(document);
+        if (docFsPath !== undefined && this.isSkippedFile(docFsPath)) {
             return undefined;
         }
 
@@ -80,10 +81,7 @@ export class EnumCompletionProvider implements vscode.CompletionItemProvider {
             return undefined;
         }
 
-        const relPath =
-            document.uri.scheme === 'file'
-                ? toRelativeFilePath(document.uri.fsPath)
-                : document.fileName;
+        const relPath = toDocumentRelativePath(document);
 
         const mapping = registry.resolveMapping(relPath, ctx.path);
         if (!mapping) {

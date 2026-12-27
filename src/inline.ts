@@ -8,7 +8,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { LineAnnotationOptions, buildLineAnnotation } from './annotate';
-import { toRelativeFilePath } from './config';
+import { extractDocumentFsPath, toDocumentRelativePath } from './config';
 import { DocumentAstCache } from './documentCache';
 import { EnumRegistry } from './enumRegistry';
 import { isSupportedLanguage } from './parsers';
@@ -96,12 +96,13 @@ export class InlineDecorator implements vscode.Disposable {
     update(editor: vscode.TextEditor): void {
         const doc = editor.document;
         const scheme = doc.uri.scheme;
+        const docFsPath = extractDocumentFsPath(doc);
         if (
             !this.deps.enabled() ||
             !isSupportedLanguage(doc.languageId) ||
             scheme === 'output' ||
             scheme === 'debug' ||
-            (scheme === 'file' && this.deps.isSkippedFile(doc.uri.fsPath))
+            (docFsPath !== undefined && this.deps.isSkippedFile(docFsPath))
         ) {
             editor.setDecorations(this.decorationType, []);
             return;
@@ -119,7 +120,7 @@ export class InlineDecorator implements vscode.Disposable {
             return;
         }
 
-        const relPath = scheme === 'file' ? toRelativeFilePath(doc.uri.fsPath) : doc.fileName;
+        const relPath = toDocumentRelativePath(doc);
         const visible =
             editor.visibleRanges.length > 0
                 ? editor.visibleRanges

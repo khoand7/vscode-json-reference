@@ -173,6 +173,21 @@ export function globalConfigPath(): string | undefined {
 }
 
 /**
+ * Extracts a normalized filesystem path from a TextDocument, supporting both
+ * `file:` URIs and virtual diff URIs (such as `git:`, `gitfs:`, `pr:`, etc.).
+ */
+export function extractDocumentFsPath(doc: vscode.TextDocument): string | undefined {
+    const raw = doc.uri.fsPath || doc.uri.path;
+    if (!raw) {
+        return undefined;
+    }
+    if (doc.uri.scheme === 'git' && raw.endsWith('.git')) {
+        return raw.slice(0, -4);
+    }
+    return raw;
+}
+
+/**
  * Converts a document's absolute path into a workspace-relative path with forward slashes
  * for glob matching. Falls back to basename when outside any workspace folder.
  */
@@ -187,4 +202,16 @@ export function toRelativeFilePath(fsPath: string): string {
         }
     }
     return normalizeRelativePath(path.basename(fsPath));
+}
+
+/**
+ * Resolves a TextDocument (including left/right panes of VS Code Diff Editors)
+ * to a workspace-relative path for `fileMatch` glob evaluation.
+ */
+export function toDocumentRelativePath(doc: vscode.TextDocument): string {
+    const fsPath = extractDocumentFsPath(doc);
+    if (fsPath) {
+        return toRelativeFilePath(fsPath);
+    }
+    return normalizeRelativePath(doc.fileName);
 }

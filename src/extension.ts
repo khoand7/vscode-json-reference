@@ -21,7 +21,7 @@ import {
     inlineMaxLength,
     inlineMaxPerLine,
     inlineSeparator,
-    toRelativeFilePath,
+    toDocumentRelativePath,
     toggleInline,
     workspaceRoot,
 } from './config';
@@ -216,8 +216,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
 
         // Step 2: Pick fileMatch scope.
-        const relFile =
-            doc.uri.scheme === 'file' ? toRelativeFilePath(doc.uri.fsPath) : doc.fileName;
+        const relFile = toDocumentRelativePath(doc);
         const dir = path.posix.dirname(relFile);
         const ext = path.posix.extname(relFile) || '.json';
         const fileMatchOptions = [

@@ -135,7 +135,7 @@ async function run() {
         }
     }
 
-    function makeDoc(fsPath, languageId, text) {
+    function makeDoc(fsPath, languageId, text, scheme = 'file') {
         const lines = text.split('\n');
         const lineStarts = [0];
         for (let i = 0; i < text.length; i++) {
@@ -143,9 +143,10 @@ async function run() {
                 lineStarts.push(i + 1);
             }
         }
+        const uriFsPath = scheme === 'git' ? `${fsPath}.git` : fsPath;
         return {
-            uri: { scheme: 'file', fsPath, toString: () => `file://${fsPath}` },
-            fileName: fsPath,
+            uri: { scheme, fsPath: uriFsPath, path: uriFsPath, toString: () => `${scheme}://${uriFsPath}` },
+            fileName: uriFsPath,
             languageId,
             version: 1,
             lineCount: lines.length,
@@ -172,19 +173,23 @@ async function run() {
 
     const jsonDoc = makeDoc(path.join(tmpRoot, 'orders.json'), 'json', jsonText);
     const yamlDoc = makeDoc(path.join(tmpRoot, 'orders.yaml'), 'yaml', yamlText);
+    const gitDiffDoc = makeDoc(path.join(tmpRoot, 'orders.json'), 'json', jsonText, 'git');
+    const gitDiffConfigDoc = makeDoc(path.join(tmpRoot, '.jsonreference'), 'jsonc', jsonText, 'git');
 
     const makeEditor = doc => ({
         document: doc,
         visibleRanges: [new Range(0, 0, doc.lineCount - 1, 0)],
         selection: new Selection(new Position(1, 12), new Position(1, 12)),
         setDecorations: (_type, decs) => {
-            appliedDecorations.set(doc.uri.fsPath, decs);
+            appliedDecorations.set(doc.uri.toString(), decs);
         },
         revealRange: () => {},
     });
 
     const jsonEditor = makeEditor(jsonDoc);
     const yamlEditor = makeEditor(yamlDoc);
+    const gitDiffEditor = makeEditor(gitDiffDoc);
+    const gitDiffConfigEditor = makeEditor(gitDiffConfigDoc);
 
     let clipboardText = '';
     const noopDisposable = () => ({ dispose: () => {} });
@@ -232,7 +237,7 @@ async function run() {
             openTextDocument: async uri => makeDoc(uri.fsPath, 'jsonc', ''),
         },
         window: {
-            visibleTextEditors: [jsonEditor, yamlEditor],
+            visibleTextEditors: [jsonEditor, yamlEditor, gitDiffEditor, gitDiffConfigEditor],
             activeTextEditor: jsonEditor,
             createOutputChannel: () => ({ appendLine: () => {}, dispose: () => {} }),
             createStatusBarItem: () => ({ show: () => {}, hide: () => {}, dispose: () => {} }),
@@ -305,21 +310,34 @@ async function run() {
         console.log('  ✓ All 8 commands registered');
 
         // 2. Verify JSON inline decorations (including .vscode/json-reference.json precedence & multi-enum line).
-        const jsonDecs = appliedDecorations.get(jsonDoc.uri.fsPath) || [];
+        const jsonDecs = appliedDecorations.get(jsonDoc.uri.toString()) || [];
         assert.strictEqual(jsonDecs.length, 2, 'Expected 2 annotated lines in orders.json');
         assert.strictEqual(jsonDecs[0].renderOptions.after.contentText, '// Pending');
         assert.strictEqual(jsonDecs[1].renderOptions.after.contentText, '// Paid // Administrator');
         console.log('  ✓ JSON inline decorations verified (precedence + multi-enum line)');
 
         // 3. Verify YAML inline decorations.
-        const yamlDecs = appliedDecorations.get(yamlDoc.uri.fsPath) || [];
+        const yamlDecs = appliedDecorations.get(yamlDoc.uri.toString()) || [];
         assert.strictEqual(yamlDecs.length, 3, 'Expected 3 annotated lines in orders.yaml');
         assert.strictEqual(yamlDecs[0].renderOptions.after.contentText, '// Pending');
         assert.strictEqual(yamlDecs[1].renderOptions.after.contentText, '// Paid');
         assert.strictEqual(yamlDecs[2].renderOptions.after.contentText, '// Administrator');
         console.log('  ✓ YAML inline decorations verified');
 
-        // 4. Verify HoverProvider.
+        // 4. Verify Git Diff Editor (left pane with `git:` URI scheme) inline, hover, and skipped config.
+        const gitDiffDecs = appliedDecorations.get(gitDiffDoc.uri.toString()) || [];
+        assert.strictEqual(gitDiffDecs.length, 2, 'Expected 2 annotated lines in Git Diff left pane');
+        assert.strictEqual(gitDiffDecs[0].renderOptions.after.contentText, '// Pending');
+        assert.strictEqual(gitDiffDecs[1].renderOptions.after.contentText, '// Paid // Administrator');
+
+        const gitDiffHover = hoverProviders[0].provideHover(gitDiffDoc, new Position(1, 12));
+        assert.ok(gitDiffHover && gitDiffHover.contents.value.includes('Pending'));
+
+        const gitDiffConfigDecs = appliedDecorations.get(gitDiffConfigDoc.uri.toString()) || [];
+        assert.strictEqual(gitDiffConfigDecs.length, 0, 'Config file in Git Diff left pane should be skipped');
+        console.log('  ✓ Git Diff Editor (left pane) inline, hover, and config skip verified');
+
+        // 5. Verify HoverProvider.
         const hover = hoverProviders[0].provideHover(jsonDoc, new Position(1, 12));
         assert.ok(hover, 'Hover should return a tooltip for status: 1');
         assert.ok(hover.contents.value.includes('OrderStatus'));
@@ -327,7 +345,7 @@ async function run() {
         assert.ok(hover.contents.value.includes('Open Definition'));
         console.log('  ✓ Hover provider verified');
 
-        // 5. Verify CompletionItemProvider on JSON & YAML.
+        // 6. Verify CompletionItemProvider on JSON & YAML.
         const jsonItems = completionProviders[0].provideCompletionItems(jsonDoc, new Position(1, 12));
         assert.ok(Array.isArray(jsonItems) && jsonItems.length === 2);
         assert.strictEqual(jsonItems[0].insertText, '1');
@@ -337,13 +355,13 @@ async function run() {
         assert.ok(Array.isArray(yamlItems) && yamlItems.length === 2);
         console.log('  ✓ Completion provider verified for JSON and YAML');
 
-        // 6. Verify copyPath & toggleInline commands.
+        // 7. Verify copyPath & toggleInline commands.
         await registeredCommands.get('jsonReference.copyPath')();
         assert.strictEqual(clipboardText, '$.status');
 
         await registeredCommands.get('jsonReference.toggleInline')();
         assert.strictEqual(settings['inline.enabled'], false);
-        assert.strictEqual((appliedDecorations.get(jsonDoc.uri.fsPath) || []).length, 0);
+        assert.strictEqual((appliedDecorations.get(jsonDoc.uri.toString()) || []).length, 0);
         console.log('  ✓ copyPath and toggleInline commands verified');
 
         // Clean up disposables.

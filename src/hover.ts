@@ -7,7 +7,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { hoverEnabled, toRelativeFilePath } from './config';
+import { extractDocumentFsPath, hoverEnabled, toDocumentRelativePath } from './config';
 import { DocumentAstCache } from './documentCache';
 import { ConfigScope, EnumRegistry } from './enumRegistry';
 import { findNodeAtOffset, isSupportedLanguage } from './parsers';
@@ -39,7 +39,8 @@ export class EnumHoverProvider implements vscode.HoverProvider {
         if (!hoverEnabled() || !isSupportedLanguage(document.languageId)) {
             return undefined;
         }
-        if (document.uri.scheme === 'file' && this.isSkippedFile(document.uri.fsPath)) {
+        const docFsPath = extractDocumentFsPath(document);
+        if (docFsPath !== undefined && this.isSkippedFile(docFsPath)) {
             return undefined;
         }
 
@@ -54,10 +55,7 @@ export class EnumHoverProvider implements vscode.HoverProvider {
             return undefined;
         }
 
-        const relPath =
-            document.uri.scheme === 'file'
-                ? toRelativeFilePath(document.uri.fsPath)
-                : document.fileName;
+        const relPath = toDocumentRelativePath(document);
 
         const match = this.getRegistry().lookupValue(relPath, node.path, node.valueKey);
         if (!match) {
