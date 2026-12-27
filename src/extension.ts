@@ -393,14 +393,20 @@ export function activate(context: vscode.ExtensionContext): void {
             ? await fs.promises.readFile(pickedTarget.filePath, 'utf8')
             : '';
 
-        const updatedText = upsertBindingInConfig({
-            existingText,
-            fileMatch: pickedFileMatch.label,
-            pathPattern: pickedPath.label,
-            enumName,
-            lookupBy,
-            newEnumEntries,
-        });
+        let updatedText: string;
+        try {
+            updatedText = upsertBindingInConfig({
+                existingText,
+                fileMatch: pickedFileMatch.label,
+                pathPattern: pickedPath.label,
+                enumName,
+                lookupBy,
+                newEnumEntries,
+            });
+        } catch (err) {
+            vscode.window.showErrorMessage((err as Error).message);
+            return;
+        }
 
         await fs.promises.mkdir(path.dirname(pickedTarget.filePath), { recursive: true });
         await fs.promises.writeFile(pickedTarget.filePath, updatedText, 'utf8');
