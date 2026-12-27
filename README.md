@@ -22,6 +22,14 @@ Turn cryptic numeric codes, enum values, and index-based arrays in your JSON, JS
 
 ---
 
+## Bind Path from UI
+
+Right-click any value (or array key) and choose **JSON Reference: Bind Current Path to Enum…** to pick a path pattern, create a new enum (or select an existing one), and save directly to `.jsonreference` — annotations appear immediately:
+
+![Bind Current Path to Enum demo](images/demo2.gif)
+
+---
+
 ## Quick Start
 
 1. Run **JSON Reference: Open Project Config File** (`Ctrl+Shift+P` / `Cmd+Shift+P`) to create `.jsonreference` (or `.vscode/json-reference.json`).
