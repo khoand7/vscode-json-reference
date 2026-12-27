@@ -176,6 +176,22 @@ permissions: [1, 2]
             arrCandidates.map(c => c.pattern),
             ['$[*].responsibilty[*]', '$[0].responsibilty[1]', '$..responsibilty[*]']
         );
+
+        // Cursor placed on the array property key ("responsibilty") resolves to its array elements
+        const { resolveBindablePath } = require('../out/parsers');
+        const sample = `[{"responsibilty": [true, false, true], "role": 1}]`;
+        const parsed = parseStructuredDocument(sample, 'json');
+        const keyCtx = getCursorContext(sample, sample.indexOf('responsibilty') + 2, 'json', parsed);
+        assert.ok(keyCtx);
+        const resolvedArr = resolveBindablePath(parsed, keyCtx.path, keyCtx.node);
+        assert.strictEqual(resolvedArr.isArrayElement, true);
+        assert.deepStrictEqual(resolvedArr.path, [0, 'responsibilty', 0]);
+        assert.strictEqual(resolvedArr.node.value, true);
+
+        // Cursor placed on a scalar property key ("role") stays non-array
+        const roleCtx = getCursorContext(sample, sample.indexOf('role') + 1, 'json', parsed);
+        const resolvedRole = resolveBindablePath(parsed, roleCtx.path, roleCtx.node);
+        assert.strictEqual(resolvedRole.isArrayElement, false);
     });
 
     // --- 4. EnumRegistry & Scope Precedence ---

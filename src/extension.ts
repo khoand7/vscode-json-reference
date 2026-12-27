@@ -42,6 +42,7 @@ import {
     formatWildcardPath,
     getCursorContext,
     isSupportedLanguage,
+    resolveBindablePath,
 } from './parsers';
 import { SourceCache } from './sourceCache';
 import { LayeredWatcher } from './watcher';
@@ -213,8 +214,10 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
 
+        const bindTarget = resolveBindablePath(parsed, ctx.path, ctx.node);
+
         // Step 1: Pick path pattern.
-        const candidates = buildCandidatePaths(ctx.path);
+        const candidates = buildCandidatePaths(bindTarget.path);
         const pickedPath = await vscode.window.showQuickPick(
             candidates.map(c => ({ label: c.pattern, description: c.description })),
             { placeHolder: 'Select the path pattern to bind' }
@@ -223,12 +226,11 @@ export function activate(context: vscode.ExtensionContext): void {
             return;
         }
 
-        // Step 1b: For array elements, ask whether to map by value or by 0-based index.
+        // Step 1b: For array elements (or array property keys), ask whether to map by value or by 0-based index.
         let lookupBy: EnumLookupMode = 'value';
-        const isArrayElement =
-            typeof ctx.path[ctx.path.length - 1] === 'number' || pickedPath.label.endsWith(']');
+        const isArrayElement = bindTarget.isArrayElement || pickedPath.label.endsWith(']');
         if (isArrayElement) {
-            const isBooleanElem = typeof ctx.node?.value === 'boolean';
+            const isBooleanElem = typeof bindTarget.node?.value === 'boolean';
             const indexOption = {
                 label: 'By index (by: "index")',
                 description: isBooleanElem

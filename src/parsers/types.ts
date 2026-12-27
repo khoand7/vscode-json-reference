@@ -179,6 +179,34 @@ export function buildCandidatePaths(path: PathSegment[]): PathCandidate[] {
     return out;
 }
 
+/**
+ * Normalizes a cursor path for the "Bind Current Path to Enum…" command.
+ * When the cursor is on an array's property key or bracket (e.g. `"responsibilty"` in
+ * `"responsibilty": [true, false, true]`), resolves to its first direct scalar element
+ * so array-element path patterns (`[*]`) and the `by: "index"` / `by: "value"` prompt appear.
+ */
+export function resolveBindablePath(
+    parsed: ParsedDocument | undefined,
+    path: PathSegment[],
+    node?: ScalarNode
+): { path: PathSegment[]; node?: ScalarNode; isArrayElement: boolean } {
+    if (path.length > 0 && typeof path[path.length - 1] === 'number') {
+        return { path, node, isArrayElement: true };
+    }
+    if (parsed && path.length > 0) {
+        const directElem = parsed.nodes.find(
+            n =>
+                n.path.length === path.length + 1 &&
+                typeof n.path[path.length] === 'number' &&
+                path.every((seg, i) => n.path[i] === seg)
+        );
+        if (directElem) {
+            return { path: directElem.path, node: directElem, isArrayElement: true };
+        }
+    }
+    return { path, node, isArrayElement: false };
+}
+
 /** Builds a line lookup map from an ordered list of scalar nodes. */
 export function indexNodesByLine(nodes: ScalarNode[]): Map<number, ScalarNode[]> {
     const map = new Map<number, ScalarNode[]>();
