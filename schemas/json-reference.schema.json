@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JSON Reference Configuration",
+  "description": "Defines reusable enum dictionaries and JSON/YAML path-to-enum mappings for the JSON Reference extension.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "enums": {
+      "type": "object",
+      "description": "Named enum dictionaries mapping raw values (as string keys) to human-readable meanings.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Flat key-value map from raw enum value to human-readable meaning.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "description": "Rules binding file glob patterns and JSON/YAML paths to named enums.",
+      "items": {
+        "type": "object",
+        "required": ["paths"],
+        "additionalProperties": false,
+        "properties": {
+          "fileMatch": {
+            "description": "Glob pattern(s) relative to the workspace root (e.g. `data/**/*.json`, `**/*.yaml`). Defaults to all supported files when omitted.",
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            ]
+          },
+          "paths": {
+            "type": "object",
+            "description": "Map from path pattern (e.g. `$.status`, `$.items[*].status`, `$..role`) to enum name defined in `enums`.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

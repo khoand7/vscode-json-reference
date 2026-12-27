@@ -1,0 +1,216 @@
+{
+  "name": "vscode-json-reference",
+  "displayName": "JSON Reference",
+  "description": "Show inline human-readable meanings, hover details, and autocomplete for enum values in JSON, JSONC, and YAML files using user-defined enum dictionaries and path rules.",
+  "version": "0.1.0",
+  "publisher": "khoand7",
+  "license": "MIT",
+  "galleryBanner": {
+    "color": "#0F172A",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khoand7/vscode-json-reference.git"
+  },
+  "bugs": {
+    "url": "https://github.com/khoand7/vscode-json-reference/issues"
+  },
+  "homepage": "https://github.com/khoand7/vscode-json-reference#readme",
+  "sponsor": {
+    "url": "https://ko-fi.com/khoandanvy"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "json",
+    "jsonc",
+    "yaml",
+    "enum",
+    "reference",
+    "inline",
+    "annotations",
+    "autocomplete",
+    "lookup"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onLanguage:json",
+    "onLanguage:jsonc",
+    "onLanguage:yaml"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "jsonReference.bindPath",
+        "title": "Bind Current Path to Enum…",
+        "category": "JSON Reference",
+        "icon": "$(link)"
+      },
+      {
+        "command": "jsonReference.copyPath",
+        "title": "Copy Path",
+        "category": "JSON Reference",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "jsonReference.toggleInline",
+        "title": "Toggle Inline Descriptions",
+        "category": "JSON Reference",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "jsonReference.openProjectConfig",
+        "title": "Open Project Config File",
+        "category": "JSON Reference",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "jsonReference.openGlobalConfig",
+        "title": "Open Global Config File",
+        "category": "JSON Reference",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "jsonReference.browseEnums",
+        "title": "Browse All Enums",
+        "category": "JSON Reference",
+        "icon": "$(library)"
+      },
+      {
+        "command": "jsonReference.reload",
+        "title": "Reload Configuration",
+        "category": "JSON Reference",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jsonReference.openDefinition",
+        "title": "Open Enum Definition",
+        "category": "JSON Reference"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "jsonReference.bindPath",
+          "when": "resourceLangId == json || resourceLangId == jsonc || resourceLangId == yaml",
+          "group": "1_modification@100"
+        },
+        {
+          "command": "jsonReference.copyPath",
+          "when": "resourceLangId == json || resourceLangId == jsonc || resourceLangId == yaml",
+          "group": "1_modification@101"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "jsonReference.openDefinition",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "JSON Reference",
+      "properties": {
+        "jsonReference.configFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional custom project config file path. When set, it takes highest priority above `.vscode/json-reference.json` and `.jsonreference`. Supports absolute paths, `~/…`, `${workspaceFolder}/…`, or workspace-relative paths."
+        },
+        "jsonReference.globalConfigFile": {
+          "type": "string",
+          "default": "~/.jsonreference",
+          "markdownDescription": "Path to the global JSON Reference config file shared across all projects."
+        },
+        "jsonReference.inline.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show human-readable enum meanings as faded text at the end of matching lines."
+        },
+        "jsonReference.inline.itemFormat": {
+          "type": "string",
+          "default": "// {meaning}",
+          "markdownDescription": "Format template for each inline enum annotation. Supported placeholders: `{meaning}`, `{value}`, `{enum}`."
+        },
+        "jsonReference.inline.separator": {
+          "type": "string",
+          "default": " ",
+          "description": "Separator inserted between multiple enum annotations on the same line."
+        },
+        "jsonReference.inline.deduplicateOnLine": {
+          "type": "boolean",
+          "default": true,
+          "description": "Avoid repeating identical (enum, value) annotations on the same line."
+        },
+        "jsonReference.inline.maxPerLine": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "description": "Maximum number of enum annotations displayed on a single line."
+        },
+        "jsonReference.inline.maxLength": {
+          "type": "number",
+          "default": 50,
+          "minimum": 10,
+          "description": "Maximum character length of each enum meaning before truncation."
+        },
+        "jsonReference.hover.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show enum details and a jump-to-definition link when hovering over a mapped enum value."
+        },
+        "jsonReference.completion.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggest defined enum values via autocomplete at mapped JSON/YAML paths."
+        },
+        "jsonReference.maxFileSizeKb": {
+          "type": "number",
+          "default": 5120,
+          "minimum": 64,
+          "description": "Maximum file size in KB to parse for enum annotations."
+        }
+      }
+    },
+    "languages": [
+      {
+        "id": "jsonc",
+        "filenames": [
+          ".jsonreference",
+          "json-reference.json"
+        ]
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          ".jsonreference",
+          ".vscode/json-reference.json",
+          "json-reference.json"
+        ],
+        "url": "./schemas/json-reference.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "node scripts/test-core.js && node scripts/smoke-activate.js",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.75.0",
+    "@vscode/vsce": "^3.9.2",
+    "typescript": "~5.9.0"
+  }
+}

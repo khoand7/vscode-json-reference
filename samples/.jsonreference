@@ -1,0 +1,32 @@
+{
+  "enums": {
+    "OrderStatus": {
+      "0": "Draft",
+      "1": "Pending",
+      "2": "Paid",
+      "3": "Shipped",
+      "4": "Cancelled"
+    },
+    "UserRole": {
+      "ADM": "Administrator",
+      "EDT": "Editor",
+      "VWR": "Viewer"
+    },
+    "Permission": {
+      "1": "Read",
+      "2": "Write",
+      "3": "Delete"
+    }
+  },
+  "mappings": [
+    {
+      "fileMatch": ["samples/**/*.{json,jsonc,yaml,yml}"],
+      "paths": {
+        "$.status": "OrderStatus",
+        "$.orders[*].status": "OrderStatus",
+        "$.orders[*].role": "UserRole",
+        "$.permissions[*]": "Permission"
+      }
+    }
+  ]
+}
