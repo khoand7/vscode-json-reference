@@ -2,6 +2,8 @@
 
 Turn cryptic numeric codes and enum values in your JSON, JSONC, and YAML files into human-readable meanings — **inline**, on **hover**, and via **autocomplete** — without modifying your data files.
 
+![JSON Reference demo](images/demo.gif)
+
 ---
 
 ## Features
@@ -95,6 +97,14 @@ Configuration files are merged from lowest to highest priority (key-level merge 
 | `JSON Reference: Open Global Config File` | Open or create `~/.jsonreference` |
 | `JSON Reference: Browse All Enums` | Fuzzy-search all configured enums and jump to their definition |
 | `JSON Reference: Reload Configuration` | Force-reload all project and global config files |
+
+---
+
+## Support
+
+If you find this extension useful, you can support its development: [☕ Buy me a coffee on Ko-fi](https://ko-fi.com/khoandanvy)
+
+Feeling tired from work? Take a short break and practice guided breathing exercises on my website: [zen.anvyhome.net](https://zen.anvyhome.net)
 
 ---
 
